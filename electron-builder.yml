@@ -1,0 +1,54 @@
+# Windows installer for ZamuVault.
+# nsis.guid, productName, executableName and the package name must stay the same in every release:
+# the installer uses them to find and replace the copy that is already installed.
+# appId is the Windows AppUserModelID (taskbar icon, notifications). It must equal the ID set in
+# electron-main.cjs. It changed in 1.3.0 because Windows had linked the old ID to the Electron icon.
+appId: com.zamuvault.desktop
+productName: ZamuVault
+executableName: ZamuVault
+copyright: ZamuVault
+
+directories:
+  output: release/builder
+  buildResources: packaging
+
+# The renderer and the local service are bundled by `npm run build`; no node_modules are shipped.
+files:
+  - package.json
+  - electron-main.cjs
+  - preload.cjs
+  - dist/**/*
+  - packaging/Assets/ZamuVault.png
+  - packaging/Assets/ZamuVault.ico
+electronDist: node_modules/electron/dist
+npmRebuild: false
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: packaging/Assets/ZamuVault.ico
+
+nsis:
+  # Registry key of the 1.2.0 install (generated from the old appId). Never change it.
+  guid: 34d25f1b-26ff-5c92-8bef-502d4fe7d6ea
+  oneClick: false
+  perMachine: false
+  selectPerMachineByDefault: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  artifactName: ZamuVault-Setup.${ext}
+  shortcutName: ZamuVault
+  uninstallDisplayName: ZamuVault
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  runAfterFinish: true
+  license: packaging/EULA.txt
+  installerSidebar: installerSidebar.bmp
+  # Settings and shift history in %APPDATA%\ZamuVault are kept on update and on uninstall.
+  deleteAppDataOnUninstall: false
+  installerIcon: packaging/Assets/ZamuVault.ico
+  uninstallerIcon: packaging/Assets/ZamuVault.ico
+  # Writes the current AppUserModelID onto existing shortcuts on every update.
+  include: packaging/installer.nsh

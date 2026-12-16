@@ -1,0 +1,1654 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import type { Server } from 'node:http';
+import {
+  readActiveShift, readConfig, sanitizeSettingsBackup, shiftFileFor, writeActiveShift, writeConfig,
+  type OwnerPinRecord, type StoredShift,
+} from './src/server/localConfig';
+import { hashOwnerPin, isValidPin, verifyOwnerPin } from './src/server/ownerPin';
+import {
+  classifyInstallerExtension,
+  isPathInsideRoots,
+  validateTimeoutMinutes,
+  validateWarningSeconds,
+} from './src/server/privacyGuard';
+import {
+  computeEffectiveIdleWithGrace,
+  evaluateIdleState,
+  sanitizeFolderLabel,
+  shouldEmitNotification,
+} from './src/server/shiftLogic';
+import {
+  closeWindowsBrowser,
+  disposeWindowsHelper,
+  inspectAllBrowsersActivity,
+  resolveWindowsDownloads,
+  scanInstalledAppsSnapshot,
+  triggerWindowsLock,
+} from './src/server/windowsHost';
+export { resolveWindowsDownloads };
+export { createToastQueue, toastActions, toastFor } from './src/server/toasts';
+export {
+  DEFAULT_UPDATE_FEED,
+  UpdateError,
+  compareVersions,
+  createUpdater,
+  isNewerVersion,
+  normalizeManifest,
+  parseVersion,
+} from './src/server/updater';
+export type { UpdateNotes, UpdatePhase, UpdateSnapshot } from './src/server/updater';
+import type {
+  ActionErrorCode,
+  ActionResult,
+  BackgroundModeConfig,
+  BrowserAccountSummary,
+  BrowserKind,
+  BrowserMonitorState,
+  DetectedApp,
+  DetectedFile,
+  LockLogEntry,
+  NotificationItem,
+  ProtectionConfig,
+  SettingsBackup,
+  ShiftHistoryEntry,
+  ShiftSessionState,
+  TrustedItem,
+  WatchedFolder,
+} from './src/shared/types';
+
+interface DesktopHost {
+  rendererDirectory: string;
+  configFile: string;
+  token: string;
+  launchedInTray: boolean;
+  knownFolders: Omit<WatchedFolder, 'exists'>[];
+  idleSeconds: () => number;
+  trashItem: (filename: string) => Promise<void>;
+  openInstalledApps: () => Promise<void>;
+  applyStartup: (enabled: boolean) => void;
+  startupEnabled: () => boolean;
+  onWarning: (visible: boolean) => void;
+  notify: (notification: NotificationItem) => void;
+  readBrowserActivity?: typeof inspectAllBrowsersActivity;
+  readInstalledApps?: typeof scanInstalledAppsSnapshot;
+}
+
+/** An action the service refuses or cannot finish; the interface shows its own text for the code. */
+class ActionError extends Error {
+  constructor(readonly code: ActionErrorCode, message: string) {
+    super(message);
+  }
+}
+
+function failure(code: ActionErrorCode, error: string): ActionResult & { ok: false } {
+  return { ok: false, code, error };
+}
+
+function* folderFiles(root: string): Generator<string> {
+  const pending = [root];
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(current, { withFileTypes: true }); }
+    catch { continue; }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+      const filename = path.join(current, entry.name);
+      if (entry.isDirectory()) pending.push(filename);
+      else if (entry.isFile()) yield filename;
+    }
+  }
+}
+
+/** Partial downloads and Windows/Office housekeeping files: never listed. */
+function isTemporaryFile(name: string): boolean {
+  return /\.(tmp|crdownload|part|download|partial)$/i.test(name) ||
+    /^~\$/.test(name) || /^\.~lock\./i.test(name) ||
+    /^(desktop\.ini|thumbs\.db|ehthumbs\.db)$/i.test(name);
+}
+
+/** Listed for review, but too routine for a notification (shortcuts made by installers). */
+function isQuietFile(name: string): boolean {
+  return /\.(lnk|url)$/i.test(name);
+}
+
+/**
+ * The real location of a watched folder, or null when the folder is a link or junction (not watched,
+ * so a link cannot redirect scanning elsewhere). Node's plain realpath resolves links but keeps
+ * Windows short names (C:\Users\MR_CHA~1), so it can be compared with the configured path; the
+ * native realpath then gives the full long path used for scanning.
+ */
+function watchedRoot(folderPath: string): string | null {
+  try {
+    if (path.relative(folderPath, fs.realpathSync(folderPath)) !== '') return null;
+    return fs.realpathSync.native(folderPath);
+  } catch {
+    return null;
+  }
+}
+
+function fileFingerprint(stats: fs.Stats): string {
+  return `${stats.dev}:${stats.ino}:${stats.birthtimeMs}:${stats.size}:${stats.mtimeMs}`;
+}
+
+function resolveWorkstationLabel(): string {
+  try {
+    const name = os.userInfo().username?.trim();
+    if (name && name.toLowerCase() !== 'root' && name.toLowerCase() !== 'system') {
+      return name;
+    }
+  } catch {
+    // Ignore OS user lookup error
+  }
+  return 'Windows PC';
+}
+
+class ShiftManager {
+  private shiftId: string = crypto.randomUUID();
+  private active = false;
+  private operatorLabel = resolveWorkstationLabel();
+  private startedAt: string | null = null;
+  private endedAt: string | null = null;
+  private lockCountInShift = 0;
+
+  private watchedFolders: WatchedFolder[];
+  private baselineBrowserIds = new Set<string>();
+  private browserBaselineReady = false;
+  private appBaselineReady = false;
+  private appsInFlight: Promise<void> | null = null;
+  private browsersInFlight: Promise<void> | null = null;
+  private browserGeneration = 0;
+  private baselineFiles = new Map<string, string>();
+  private baselineAppKeys = new Set<string>();
+
+  private filesMap = new Map<string, DetectedFile>();
+  private appsMap = new Map<string, DetectedApp>();
+  private trustedItems: TrustedItem[] = [];
+  private notifications: NotificationItem[] = [];
+  private notifiedKeys = new Set<string>();
+  /** One notification per new folder in a shift; later files in it raise its count. */
+  private folderNotices = new Map<string, NotificationItem>();
+  private newFolderCache = new Map<string, boolean>();
+  private shiftHistory: ShiftHistoryEntry[] = [];
+
+  private protection: ProtectionConfig = {
+    enabled: true,
+    idleTimeoutMinutes: 5,
+    warningSeconds: 15,
+  };
+
+  private background: BackgroundModeConfig;
+
+  private browserAutoDetect = false;
+  private ownerPin: OwnerPinRecord | null = null;
+  private clearedBrowserSessionIds = new Set<string>();
+  private cachedBrowsers: BrowserMonitorState = {
+    autoDetectEnabled: true,
+    lastCheckedAt: null,
+    chrome: { installed: false, running: false, activeProfilesCount: 0 },
+    edge: { installed: false, running: false, activeProfilesCount: 0 },
+    sessions: [],
+    privacyGuarantee:
+      'Zero-credential policy: ZamuVault never reads or displays passwords (Login Data), cookies (Cookies), tokens, or Local State.',
+  };
+
+  private lastActivityMs = Date.now();
+  private locked = false;
+  private lastLockEvent: LockLogEntry | null = null;
+
+  private watchers = new Map<string, fs.FSWatcher>();
+  private scanTimer: NodeJS.Timeout | null = null;
+  private idleTimer: NodeJS.Timeout | null = null;
+  private monitorTimer: NodeJS.Timeout | null = null;
+  private browserTimer: NodeJS.Timeout | null = null;
+  private locking = false;
+  private warningShown = false;
+  private fileStability = new Map<string, { fingerprint: string; since: number }>();
+  private scanQueued: NodeJS.Timeout | null = null;
+  private readonly shiftFile: string;
+  /** The running shift as last written to disk ('' when no shift file exists). */
+  private savedShift = '';
+
+  constructor(private readonly host: DesktopHost) {
+    const config = readConfig(host.configFile);
+    const folders = [...(config.watchedFolders ?? host.knownFolders)];
+    for (const systemFolder of host.knownFolders.filter(folder => folder.systemFolder)) {
+      const index = folders.findIndex(folder =>
+        folder.id === systemFolder.id || path.relative(folder.path, systemFolder.path) === '');
+      if (index === -1) {
+        folders.unshift(systemFolder);
+      } else {
+        folders[index] = { ...systemFolder, enabled: folders[index].enabled };
+      }
+    }
+    this.watchedFolders = folders
+      .filter(folder => folder.path && path.isAbsolute(folder.path) && !folder.path.startsWith('\\\\'))
+      .map(folder => ({ ...folder, path: path.resolve(folder.path), exists: fs.existsSync(folder.path) }));
+    this.trustedItems = config.trustedItems ?? [];
+    this.shiftHistory = config.shiftHistory ?? [];
+    this.ownerPin = config.ownerPin ?? null;
+    this.browserAutoDetect = config.browserAutoDetect === true;
+    this.cachedBrowsers.autoDetectEnabled = this.browserAutoDetect;
+    this.protection = {
+      enabled: config.protection?.enabled ?? true,
+      idleTimeoutMinutes: validateTimeoutMinutes(config.protection?.idleTimeoutMinutes),
+      warningSeconds: validateWarningSeconds(config.protection?.warningSeconds),
+    };
+    this.background = {
+      runAtStartup: host.startupEnabled(),
+      hideFromTaskbarOnMinimize: config.hideFromTaskbarOnMinimize ?? true,
+      trayModeActive: host.launchedInTray,
+      windowsStartupSupported: true,
+    };
+    this.shiftFile = shiftFileFor(host.configFile);
+    const stored = readActiveShift(this.shiftFile);
+    // A shift file that cannot be read is left in place for inspection; the next shift replaces it.
+    if (stored) this.resumeShift(stored);
+    else this.captureBaseline();
+    this.refreshWatchers();
+
+    this.scanTimer = setInterval(() => {
+      if (this.active) {
+        this.scanEnabledFolders();
+      }
+      this.persistShift();
+    }, 2000);
+
+    this.idleTimer = setInterval(() => {
+      void this.tickIdle().catch(console.error);
+    }, 1000);
+
+    this.monitorTimer = setInterval(() => {
+      if (this.active) void this.refreshAppMonitor().catch(console.error);
+    }, 5000);
+    this.browserTimer = setInterval(() => {
+      if (this.browserAutoDetect) void this.refreshBrowserMonitor().catch(console.error);
+    }, 3000);
+    if (this.browserAutoDetect) void this.refreshBrowserMonitor().catch(console.error);
+    if (this.active) void this.refreshAppMonitor().catch(console.error);
+  }
+
+  public dispose(): void {
+    this.persistShift();
+    for (const watcher of this.watchers.values()) watcher.close();
+    if (this.scanQueued) clearTimeout(this.scanQueued);
+    if (this.scanTimer) clearInterval(this.scanTimer);
+    if (this.idleTimer) clearInterval(this.idleTimer);
+    if (this.monitorTimer) clearInterval(this.monitorTimer);
+    if (this.browserTimer) clearInterval(this.browserTimer);
+    disposeWindowsHelper();
+  }
+
+  private storedShift(): StoredShift | null {
+    if (!this.active || !this.startedAt) return null;
+    return {
+      version: 1,
+      shiftId: this.shiftId,
+      operatorLabel: this.operatorLabel,
+      startedAt: this.startedAt,
+      lockCount: this.lockCountInShift,
+      files: [...this.filesMap.values()],
+      apps: [...this.appsMap.entries()],
+      notifications: this.notifications,
+      notifiedKeys: [...this.notifiedKeys],
+      folderNotices: [...this.folderNotices].map(([key, notice]) => [key, notice.id]),
+      baselineAppKeys: this.appBaselineReady ? [...this.baselineAppKeys] : null,
+      baselineBrowserIds: this.browserBaselineReady ? [...this.baselineBrowserIds] : null,
+      clearedBrowserSessionIds: [...this.clearedBrowserSessionIds],
+    };
+  }
+
+  /** Writes the running shift to disk when it changed (checked every 2 s, and on close). */
+  private persistShift(): void {
+    const shift = this.storedShift();
+    const text = shift ? JSON.stringify(shift) : '';
+    if (text === this.savedShift) return;
+    try {
+      writeActiveShift(this.shiftFile, shift);
+      this.savedShift = text;
+    } catch (error) {
+      console.error('Could not save the running shift:', error);
+    }
+  }
+
+  /**
+   * Continues a shift that was running when ZamuVault closed. Files that appeared or changed after the
+   * shift started count as new, so files saved while ZamuVault was closed are found too; files that
+   * were already reviewed keep their decision.
+   */
+  private resumeShift(stored: StoredShift): void {
+    this.shiftId = stored.shiftId;
+    this.active = true;
+    this.operatorLabel = stored.operatorLabel || resolveWorkstationLabel();
+    this.startedAt = stored.startedAt;
+    this.endedAt = null;
+    this.lockCountInShift = stored.lockCount;
+    for (const file of stored.files) this.filesMap.set(file.path, file);
+    for (const [key, item] of stored.apps) this.appsMap.set(key, item);
+    this.notifications = stored.notifications;
+    this.notifiedKeys = new Set(stored.notifiedKeys);
+    for (const [key, id] of stored.folderNotices) {
+      const notice = this.notifications.find(item => item.id === id);
+      if (notice) this.folderNotices.set(key, notice);
+    }
+    if (stored.baselineAppKeys) {
+      this.baselineAppKeys = new Set(stored.baselineAppKeys);
+      this.appBaselineReady = true;
+    }
+    if (stored.baselineBrowserIds) {
+      this.baselineBrowserIds = new Set(stored.baselineBrowserIds);
+      this.browserBaselineReady = true;
+    }
+    this.clearedBrowserSessionIds = new Set(stored.clearedBrowserSessionIds);
+    this.captureBaseline(Date.parse(stored.startedAt));
+    this.savedShift = JSON.stringify(this.storedShift());
+  }
+
+  public minimizeToTray(): boolean {
+    return this.background.hideFromTaskbarOnMinimize;
+  }
+
+  private saveConfig(): void {
+    writeConfig(this.host.configFile, {
+      watchedFolders: this.watchedFolders,
+      trustedItems: this.trustedItems,
+      shiftHistory: this.shiftHistory,
+      browserAutoDetect: this.browserAutoDetect,
+      protection: this.protection,
+      hideFromTaskbarOnMinimize: this.background.hideFromTaskbarOnMinimize,
+      ...(this.ownerPin ? { ownerPin: this.ownerPin } : {}),
+    });
+  }
+
+  public ownerPinEnabled(): boolean {
+    return this.ownerPin !== null;
+  }
+
+  public clearShiftHistory(): void {
+    this.shiftHistory = [];
+    this.saveConfig();
+  }
+
+  public hasActiveShift(): boolean {
+    return this.active;
+  }
+
+  public findWatchedFolder(id: string): WatchedFolder | undefined {
+    const folder = this.watchedFolders.find((item) => item.id === id);
+    return folder ? { ...folder } : undefined;
+  }
+
+  /** 'ok' when the action is allowed; 'missing' or 'wrong' when the owner PIN is needed. */
+  public checkOwnerPin(pin: unknown): 'ok' | 'missing' | 'wrong' {
+    if (!this.ownerPin) return 'ok';
+    if (typeof pin !== 'string' || pin.length === 0) return 'missing';
+    return verifyOwnerPin(pin, this.ownerPin) ? 'ok' : 'wrong';
+  }
+
+  public setOwnerPin(newPin: unknown, currentPin: unknown): ActionResult {
+    if (!isValidPin(newPin)) return failure('pinFormat', 'Use 4 to 8 digits for the owner PIN.');
+    if (this.ownerPin && !verifyOwnerPin(currentPin, this.ownerPin)) {
+      return failure('pinInvalid', 'The current owner PIN is incorrect.');
+    }
+    this.ownerPin = hashOwnerPin(newPin);
+    this.saveConfig();
+    return { ok: true };
+  }
+
+  public removeOwnerPin(currentPin: unknown): ActionResult {
+    if (!this.ownerPin) return { ok: true };
+    if (!verifyOwnerPin(currentPin, this.ownerPin)) {
+      return failure('pinInvalid', 'The current owner PIN is incorrect.');
+    }
+    this.ownerPin = null;
+    this.saveConfig();
+    return { ok: true };
+  }
+
+  /** Settings backup without the owner PIN. */
+  public exportSettings(): SettingsBackup {
+    return {
+      app: 'ZamuVault',
+      kind: 'settings-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings: {
+        watchedFolders: this.watchedFolders.map((folder) => ({ ...folder })),
+        trustedItems: this.trustedItems.map((item) => ({ ...item })),
+        shiftHistory: this.shiftHistory.map((entry) => ({ ...entry })),
+        browserAutoDetect: this.browserAutoDetect,
+        protection: { ...this.protection },
+        hideFromTaskbarOnMinimize: this.background.hideFromTaskbarOnMinimize,
+        runAtStartup: this.background.runAtStartup,
+      },
+    };
+  }
+
+  /** Restores settings, folders, trusted items and history from a validated backup file. */
+  public importSettings(backup: unknown): ActionResult {
+    const settings = sanitizeSettingsBackup(backup);
+    if (!settings) return failure('backupInvalid', 'The backup file is not valid.');
+    const folders = settings.watchedFolders.map((folder) => ({ ...folder, path: path.resolve(folder.path) }));
+    for (const systemFolder of this.host.knownFolders.filter((folder) => folder.systemFolder)) {
+      const index = folders.findIndex((folder) =>
+        folder.id === systemFolder.id || path.relative(folder.path, systemFolder.path) === '');
+      if (index === -1) {
+        folders.unshift({ ...systemFolder, exists: fs.existsSync(systemFolder.path) });
+      } else {
+        folders[index] = { ...systemFolder, enabled: folders[index].enabled, exists: fs.existsSync(systemFolder.path) };
+      }
+    }
+    this.watchedFolders = folders
+      .filter((folder) => folder.path && path.isAbsolute(folder.path) && !folder.path.startsWith('\\\\'))
+      .map((folder) => ({ ...folder, path: path.resolve(folder.path), exists: fs.existsSync(folder.path) }));
+    this.trustedItems = settings.trustedItems;
+    this.shiftHistory = settings.shiftHistory;
+    if (this.browserAutoDetect !== settings.browserAutoDetect) {
+      this.browserAutoDetect = settings.browserAutoDetect;
+      this.browserBaselineReady = false;
+      this.browserGeneration++;
+      this.browsersInFlight = null;
+    }
+    this.cachedBrowsers.autoDetectEnabled = this.browserAutoDetect;
+    this.protection = {
+      enabled: settings.protection.enabled,
+      idleTimeoutMinutes: validateTimeoutMinutes(settings.protection.idleTimeoutMinutes),
+      warningSeconds: validateWarningSeconds(settings.protection.warningSeconds),
+    };
+    this.background.hideFromTaskbarOnMinimize = settings.hideFromTaskbarOnMinimize;
+    if (settings.runAtStartup !== this.background.runAtStartup) {
+      this.host.applyStartup(settings.runAtStartup);
+      this.background.runAtStartup = this.host.startupEnabled();
+    }
+    // Folders from the backup start from what is already on disk (or from the shift start while active),
+    // so restoring settings does not flood the current shift with old files.
+    this.captureBaseline(this.active && this.startedAt ? Date.parse(this.startedAt) : undefined);
+    this.refreshWatchers();
+    this.saveConfig();
+    if (this.browserAutoDetect) void this.refreshBrowserMonitor().catch(console.error);
+    return { ok: true };
+  }
+
+  private isTrustedValue(kind: TrustedItem['kind'], value: string): boolean {
+    const normalized = value.trim().toLowerCase();
+    return this.trustedItems.some((item) => {
+      if (item.kind !== kind) return false;
+      const target = item.value.trim().toLowerCase();
+      return normalized === target;
+    });
+  }
+
+  private pushNotification(
+    dedupeKey: string,
+    kind: NotificationItem['kind'],
+    titleKey: NotificationItem['titleKey'],
+    subject: string,
+    detail: string,
+    targetSection: NotificationItem['targetSection'],
+    targetId?: string,
+    count?: number
+  ): NotificationItem | undefined {
+    if (this.notifiedKeys.has(dedupeKey)) return undefined;
+    this.notifiedKeys.add(dedupeKey);
+    const entry: NotificationItem = {
+      id: crypto.randomUUID(),
+      kind,
+      titleKey,
+      subject,
+      detail,
+      targetSection,
+      targetId,
+      createdAt: new Date().toISOString(),
+      read: false,
+      ...(count ? { count } : {}),
+    };
+    this.notifications.unshift(entry);
+    try {
+      this.host.notify(entry);
+    } catch (error) {
+      console.error('Could not display the Windows notification:', error);
+    }
+    if (this.notifications.length > 60) {
+      this.notifications = this.notifications.slice(0, 60);
+    }
+    return entry;
+  }
+
+  /** True when a folder directly inside a watched folder was created during this shift (for example an extracted zip). */
+  private isNewFolder(directory: string): boolean {
+    const cached = this.newFolderCache.get(directory);
+    if (cached !== undefined) return cached;
+    let created = false;
+    try {
+      const started = this.startedAt ? Date.parse(this.startedAt) : Date.now();
+      created = fs.lstatSync(directory).birthtimeMs >= started - 2000;
+    } catch { /* treat as existing */ }
+    this.newFolderCache.set(directory, created);
+    return created;
+  }
+
+  private notifyNewFile(folder: WatchedFolder, root: string, fullPath: string, name: string, fileId: string): void {
+    if (isQuietFile(name)) return;
+    const [top, ...rest] = path.relative(root, fullPath).split(path.sep);
+    if (rest.length > 0 && this.isNewFolder(path.join(root, top))) {
+      const key = `folder:${this.shiftId}:${folder.id}:${top.toLowerCase()}`;
+      const notice = this.folderNotices.get(key);
+      if (notice) {
+        notice.count = (notice.count ?? 1) + 1;
+        return;
+      }
+      const entry = this.pushNotification(key, 'file', 'newFolder', top, folder.label, 'files', undefined, 1);
+      if (entry) this.folderNotices.set(key, entry);
+      return;
+    }
+    this.pushNotification(`file:${this.shiftId}:${fileId}`, 'file', 'newFile', name, folder.label, 'files', fileId);
+  }
+
+  /** Records the files already present. With `since`, files created or changed after that time are left out. */
+  private captureBaseline(since?: number): void {
+    this.baselineFiles.clear();
+    for (const folder of this.watchedFolders) {
+      folder.exists = fs.existsSync(folder.path);
+      if (folder.enabled && folder.exists) this.captureFolderBaseline(folder, since);
+    }
+  }
+
+  private captureFolderBaseline(folder: WatchedFolder, since?: number): void {
+    const root = watchedRoot(folder.path);
+    if (!root) return;
+    for (const filename of folderFiles(root)) {
+      try {
+        const stats = fs.lstatSync(filename);
+        if (since !== undefined && (stats.birthtimeMs >= since || stats.mtimeMs >= since)) continue;
+        if (stats.isFile()) this.baselineFiles.set(filename, fileFingerprint(stats));
+      } catch {
+        // A disappearing file is absent from the baseline.
+      }
+    }
+  }
+
+  private refreshWatchers(): void {
+    for (const w of this.watchers.values()) {
+      w.close();
+    }
+    this.watchers.clear();
+
+    for (const folder of this.watchedFolders) {
+      folder.exists = fs.existsSync(folder.path);
+      if (!folder.enabled || !folder.exists) continue;
+      try {
+        const watcher = fs.watch(folder.path, { recursive: true }, () => this.queueScan());
+        watcher.on('error', () => {
+          // Swallow transient watcher errors
+        });
+        this.watchers.set(folder.id, watcher);
+      } catch {
+        // Polling timer handles fallback
+      }
+    }
+  }
+
+  /**
+   * A download writes to its file many times a second, and each write is a change event. The events
+   * are gathered into one scan a moment later instead of one full folder scan per event.
+   */
+  private queueScan(): void {
+    if (!this.active || this.scanQueued) return;
+    this.scanQueued = setTimeout(() => {
+      this.scanQueued = null;
+      this.scanEnabledFolders();
+    }, 400);
+  }
+
+  public scanEnabledFolders(): void {
+    if (!this.active) return;
+
+    for (const folder of this.watchedFolders) {
+      folder.exists = fs.existsSync(folder.path);
+      if (!folder.enabled || !folder.exists) continue;
+
+      const realRoot = watchedRoot(folder.path);
+      if (!realRoot) continue;
+      for (const fullPath of folderFiles(realRoot)) {
+        const name = path.basename(fullPath);
+        if (isTemporaryFile(name)) continue;
+
+        let stats: fs.Stats;
+        try {
+          stats = fs.lstatSync(fullPath);
+          if (!stats.isFile()) continue;
+        } catch {
+          continue;
+        }
+
+        const trustedFile =
+          this.isTrustedValue('file', name) || this.isTrustedValue('file', fullPath) ||
+          this.trustedItems.some(item => item.kind === 'folder' && isPathInsideRoots(fullPath, [item.value]));
+
+        const existing = this.filesMap.get(fullPath);
+        const fingerprint = fileFingerprint(stats);
+        if (this.baselineFiles.get(fullPath) === fingerprint) continue;
+        const fileId = crypto.createHash('sha1').update(fullPath + fingerprint).digest('hex').slice(0, 20);
+        if (existing?.id !== fileId) {
+          const observed = this.fileStability.get(fullPath);
+          if (!observed || observed.fingerprint !== fingerprint) {
+            this.fileStability.set(fullPath, { fingerprint, since: Date.now() });
+            continue;
+          }
+          if (Date.now() - observed.since < 1800) continue;
+          this.fileStability.delete(fullPath);
+          const nowIso = new Date().toISOString();
+          this.filesMap.set(fullPath, {
+            id: fileId,
+            name,
+            path: fullPath,
+            folderId: folder.id,
+            folderLabel: folder.label,
+            sizeBytes: stats.size,
+            detectedAt: nowIso,
+            modifiedAt: stats.mtime.toISOString(),
+            status: trustedFile ? 'kept' : 'pending',
+          });
+
+          const installerType = classifyInstallerExtension(name);
+          // An installer gets one notification (below, as an installer), not a second one as a file.
+          if (!installerType && shouldEmitNotification('external-fs', trustedFile)) {
+            this.notifyNewFile(folder, realRoot, fullPath, name, fileId);
+          }
+
+          if (installerType) {
+            const appKey = `installer:${fullPath}`;
+            const trustedApp =
+              this.isTrustedValue('app', name) || this.isTrustedValue('app', fullPath);
+            if (this.appsMap.get(appKey)?.linkedFileId !== fileId) {
+              const appId = crypto.createHash('sha1').update(appKey).digest('hex').slice(0, 12);
+              this.appsMap.set(appKey, {
+                id: appId,
+                name,
+                appType: installerType,
+                installPath: fullPath,
+                publisher: folder.label,
+                detectedAt: nowIso,
+                status: trustedApp ? 'trusted' : 'pending',
+                source: 'installer-file',
+                linkedFileId: fileId,
+              });
+              if (shouldEmitNotification('external-fs', trustedApp)) {
+                this.pushNotification(
+                  `app:${this.shiftId}:${fullPath}`,
+                  'app',
+                  'newInstaller',
+                  name,
+                  folder.label,
+                  'apps', appId
+                );
+              }
+            }
+          }
+        } else {
+          existing.sizeBytes = stats.size;
+          existing.modifiedAt = stats.mtime.toISOString();
+        }
+      }
+    }
+  }
+
+  public async refreshBrowserAndAppMonitors(): Promise<void> {
+    await Promise.all([this.refreshAppMonitor(), this.refreshBrowserMonitor()]);
+  }
+
+  private async refreshAppMonitor(): Promise<void> {
+    if (!this.active) return;
+    if (this.appsInFlight) return this.appsInFlight;
+    const task = this.reconcileApps(this.shiftId);
+    this.appsInFlight = task;
+    try { await task; } finally {
+      if (this.appsInFlight === task) this.appsInFlight = null;
+    }
+  }
+
+  public async refreshBrowserMonitor(): Promise<void> {
+    if (this.browsersInFlight) return this.browsersInFlight;
+    const task = this.reconcileBrowsers(this.browserGeneration, this.shiftId, this.active, this.browserAutoDetect);
+    this.browsersInFlight = task;
+    try { await task; } finally {
+      if (this.browsersInFlight === task) this.browsersInFlight = null;
+    }
+  }
+
+  private async reconcileApps(shiftId: string): Promise<void> {
+    const snapshot = await (this.host.readInstalledApps ?? scanInstalledAppsSnapshot)();
+    if (shiftId !== this.shiftId || !this.active) return;
+    if (this.active && !this.appBaselineReady && snapshot !== null) {
+      this.baselineAppKeys = new Set(snapshot.map(item => item.key));
+      this.appBaselineReady = true;
+    }
+    if (snapshot !== null && this.appBaselineReady) {
+      const liveAppKeys = new Set(snapshot.map(item => item.key));
+      for (const [key, item] of this.appsMap) {
+        if (item.source !== 'installer-file' && !liveAppKeys.has(key)) {
+          item.status = 'removed';
+          item.reviewedAt ??= new Date().toISOString();
+        }
+      }
+    }
+    const nowIso = new Date().toISOString();
+    for (const item of snapshot ?? []) {
+      if (this.baselineAppKeys.has(item.key)) continue;
+      if (this.appsMap.has(item.key)) continue;
+
+      const trustedApp =
+        this.isTrustedValue('app', item.name) || this.isTrustedValue('app', item.installPath);
+
+      const appId = crypto.createHash('sha1').update(item.key).digest('hex').slice(0, 12);
+      this.appsMap.set(item.key, {
+        id: appId,
+        name: item.name,
+        appType: item.appType,
+        installPath: item.installPath,
+        publisher: item.publisher,
+        detectedAt: nowIso,
+        status: trustedApp ? 'trusted' : 'pending',
+        source: item.source,
+      });
+
+      if (shouldEmitNotification('external-os-app', trustedApp)) {
+        this.pushNotification(
+          `app:${this.shiftId}:${item.key}`,
+          'app',
+          'newApp',
+          item.name,
+          item.publisher || item.installPath,
+          'apps', appId
+        );
+      }
+    }
+
+  }
+
+  private async reconcileBrowsers(generation: number, shiftId: string, active: boolean, detectBrowsers: boolean) {
+    const liveBrowsers = await (this.host.readBrowserActivity ?? inspectAllBrowsersActivity)(detectBrowsers);
+    if (generation !== this.browserGeneration || shiftId !== this.shiftId || active !== this.active) return;
+
+    // Opening a browser is routine and is shown on the Browsers page, not as a notification.
+    // A notification is raised only when an account is signed in to a browser profile during the shift.
+    const mergedSessions: BrowserAccountSummary[] = [];
+    const actualProfiles = liveBrowsers.sessions.filter(session => session.verificationSource === 'browser-preferences');
+    if (detectBrowsers && !this.browserBaselineReady) {
+      this.baselineBrowserIds = new Set(actualProfiles.map(session => session.id));
+      this.browserBaselineReady = true;
+    }
+    for (const sess of liveBrowsers.sessions) {
+      const status = this.clearedBrowserSessionIds.has(sess.id) ? 'cleared' : 'detected';
+      mergedSessions.push({ ...sess, status });
+      if (this.active && status === 'detected' && sess.verificationSource === 'browser-preferences' &&
+          !this.baselineBrowserIds.has(sess.id)) {
+        this.pushNotification(
+          `browser:${this.shiftId}:${sess.id}`,
+          'browser',
+          'browserAccount',
+          sess.browserLabel,
+          sess.maskedIdentity,
+          'browsers', sess.id
+        );
+      }
+    }
+
+    this.cachedBrowsers = {
+      ...liveBrowsers,
+      sessions: mergedSessions,
+    };
+  }
+
+  private async tickIdle(): Promise<void> {
+    const status = this.getIdleState();
+    if (status.phase === 'warning' && !this.warningShown) {
+      this.warningShown = true;
+      this.host.onWarning(true);
+    } else if (status.phase !== 'warning' && this.warningShown) {
+      this.warningShown = false;
+      this.host.onWarning(false);
+    }
+    if (status.secondsUntilLock === 0 && this.active && this.protection.enabled && !this.locked && !this.locking) {
+      await this.lockNow('idle-timeout');
+    }
+  }
+
+  private getIdleState() {
+    const raw = this.host.idleSeconds();
+    const sinceReset = Math.floor((Date.now() - this.lastActivityMs) / 1000);
+    const inputIdle = Number.isFinite(raw) && raw >= 0 ? Math.min(raw, sinceReset) : 0;
+    const state = evaluateIdleState(computeEffectiveIdleWithGrace(inputIdle),
+      { ...this.protection, enabled: this.active && this.protection.enabled }, this.locked, 'windows-input');
+    return state.phase === 'locked' && !this.locked ? { ...state, phase: 'warning' as const } : state;
+  }
+
+  public recordActivity(): void {
+    this.lastActivityMs = Date.now();
+  }
+
+  public setWindowsLocked(locked: boolean): void {
+    this.locked = locked;
+    if (!locked) this.recordActivity();
+  }
+
+  private recordShiftSummary(endedAt: string): void {
+    if (!this.startedAt) return;
+    let filesKept = 0;
+    let filesDeleted = 0;
+    for (const f of this.filesMap.values()) {
+      if (f.status === 'kept') filesKept += 1;
+      if (f.status === 'deleted') filesDeleted += 1;
+    }
+    let appsReviewed = 0;
+    for (const a of this.appsMap.values()) {
+      if (a.status !== 'pending') appsReviewed += 1;
+    }
+    const browsersCleared = this.cachedBrowsers.sessions.filter((s) => s.status === 'cleared').length;
+
+    this.shiftHistory.unshift({
+      id: crypto.randomUUID(),
+      shiftId: this.shiftId,
+      operatorLabel: this.operatorLabel,
+      startedAt: this.startedAt,
+      endedAt,
+      filesKept,
+      filesDeleted,
+      appsReviewed,
+      browsersCleared,
+      lockCount: this.lockCountInShift,
+    });
+    if (this.shiftHistory.length > 25) {
+      this.shiftHistory = this.shiftHistory.slice(0, 25);
+    }
+  }
+
+  public startNewShift(operatorLabel?: string): void {
+    if (this.active) return;
+    this.saveConfig();
+    this.shiftId = crypto.randomUUID();
+    this.active = true;
+    this.operatorLabel = operatorLabel?.trim().slice(0, 40) || resolveWorkstationLabel();
+    this.startedAt = new Date().toISOString();
+    this.endedAt = null;
+    this.lockCountInShift = 0;
+    this.filesMap.clear();
+    this.appsMap.clear();
+    this.notifications = [];
+    this.notifiedKeys.clear();
+    this.folderNotices.clear();
+    this.newFolderCache.clear();
+    this.clearedBrowserSessionIds.clear();
+    this.baselineBrowserIds.clear();
+    this.browserBaselineReady = false;
+    this.baselineAppKeys.clear();
+    this.appBaselineReady = false;
+    this.appsInFlight = null;
+    this.browsersInFlight = null;
+    this.fileStability.clear();
+    this.captureBaseline();
+    this.refreshWatchers();
+    this.recordActivity();
+    this.persistShift();
+    void this.refreshBrowserAndAppMonitors().catch(console.error);
+  }
+
+  public endShift(): void {
+    const endedAt = new Date().toISOString();
+    if (this.active) {
+      this.recordShiftSummary(endedAt);
+    }
+    this.active = false;
+    this.endedAt = endedAt;
+    this.filesMap.clear();
+    this.appsMap.clear();
+    this.notifications = [];
+    this.fileStability.clear();
+    this.clearedBrowserSessionIds.clear();
+    this.saveConfig();
+    this.persistShift();
+  }
+
+  public keepFile(id: string): DetectedFile | null {
+    for (const file of this.filesMap.values()) {
+      if (file.id === id) {
+        file.status = 'kept';
+        file.reviewedAt = new Date().toISOString();
+        return file;
+      }
+    }
+    return null;
+  }
+
+  public keepFilesBatch(ids: string[]): number {
+    const idSet = new Set(ids);
+    let updated = 0;
+    const now = new Date().toISOString();
+    for (const file of this.filesMap.values()) {
+      if (idSet.has(file.id) && file.status !== 'deleted') {
+        file.status = 'kept';
+        file.reviewedAt = now;
+        updated += 1;
+      }
+    }
+    return updated;
+  }
+
+  public async deleteFilesBatchConfirmed(
+    ids: string[],
+    confirmed: boolean,
+    permanent = false
+  ): Promise<ActionResult & { deletedCount: number }> {
+    if (!confirmed) {
+      return { ...failure('confirmRequired', 'Explicit user confirmation is required before deletion.'), deletedCount: 0 };
+    }
+    let deletedCount = 0;
+    let firstFailure: ActionResult | undefined;
+    for (const id of new Set(ids)) {
+      const res = await this.deleteFileConfirmed(id, true, permanent);
+      if (res.ok) deletedCount += 1;
+      else firstFailure ??= res;
+    }
+    return firstFailure ? { ...firstFailure, ok: false, deletedCount } : { ok: true, deletedCount };
+  }
+
+  public async deleteFileConfirmed(
+    id: string,
+    confirmed: boolean,
+    permanent = false
+  ): Promise<ActionResult & { file?: DetectedFile }> {
+    if (!confirmed) {
+      return failure('confirmRequired', 'Explicit user confirmation is required before deletion.');
+    }
+
+    let target: DetectedFile | undefined;
+    for (const file of this.filesMap.values()) {
+      if (file.id === id) {
+        target = file;
+        break;
+      }
+    }
+
+    if (!target) {
+      return failure('fileNotFound', 'File record not found in active shift.');
+    }
+
+    if (target.status === 'deleted') return { ok: true, file: target };
+    const folder = this.watchedFolders.find(item => item.id === target.folderId && item.enabled);
+    const root = folder ? watchedRoot(folder.path) : null;
+    if (!folder || !root || !isPathInsideRoots(target.path, [root])) {
+      return failure('fileOutsideFolders', 'The item is outside the enabled watch folders.');
+    }
+
+    try {
+      const stat = fs.lstatSync(target.path);
+      const realFile = fs.realpathSync.native(target.path);
+      const stamp = fileFingerprint(stat);
+      const expectedId = crypto.createHash('sha1').update(target.path + stamp).digest('hex').slice(0, 20);
+      if (!stat.isFile() || stat.isSymbolicLink() || !isPathInsideRoots(realFile, [root]) || target.id !== expectedId) {
+        return failure('fileChanged', 'The file changed after detection. Review it again before removing it.');
+      }
+      if (permanent) fs.unlinkSync(realFile);
+      else await this.host.trashItem(realFile);
+      target.status = 'deleted';
+      target.reviewedAt = new Date().toISOString();
+
+      for (const app of this.appsMap.values()) {
+        if (app.linkedFileId === target.id) {
+          app.status = 'removed';
+          app.reviewedAt = target.reviewedAt;
+        }
+      }
+      return { ok: true, file: target };
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code === 'ENOENT' ? 'fileChanged' : 'fileDeleteFailed';
+      return failure(code, err instanceof Error ? err.message : 'Unable to delete file on disk.');
+    }
+  }
+
+  public trustApp(id: string): DetectedApp | null {
+    for (const app of this.appsMap.values()) {
+      if (app.id === id) {
+        app.status = 'trusted';
+        app.reviewedAt = new Date().toISOString();
+        this.addTrustedItem('app', app.name, app.name);
+        return app;
+      }
+    }
+    return null;
+  }
+
+  public async removeAppConfirmed(
+    id: string,
+    confirmed: boolean
+  ): Promise<ActionResult> {
+    if (!confirmed) {
+      return failure('confirmRequired', 'Explicit confirmation is required before removing an installer.');
+    }
+    for (const app of this.appsMap.values()) {
+      if (app.id !== id) continue;
+      if (app.linkedFileId) {
+        const res = await this.deleteFileConfirmed(app.linkedFileId, true);
+        if (!res.ok) return res;
+        app.status = 'removed';
+        app.reviewedAt = new Date().toISOString();
+        return { ok: true };
+      }
+      await this.host.openInstalledApps();
+      return { ok: true };
+    }
+    return failure('appNotFound', 'App record not found.');
+  }
+
+  public async clearBrowserSession(id: string, closeProcess: boolean): Promise<void> {
+    this.clearedBrowserSessionIds.add(id);
+    const target = this.cachedBrowsers.sessions.find((s) => s.id === id);
+    if (closeProcess && target) {
+      const result = await closeWindowsBrowser(target.browser);
+      if (!result.closed) {
+        this.clearedBrowserSessionIds.delete(id);
+        throw new ActionError(result.code ?? 'browserCloseFailed', result.detail);
+      }
+    }
+    await this.refreshBrowserAndAppMonitors();
+  }
+
+  public async clearAllBrowsers(closeProcess: boolean): Promise<void> {
+    const browsersToClose = new Set<BrowserKind>();
+    for (const s of this.cachedBrowsers.sessions) {
+      this.clearedBrowserSessionIds.add(s.id);
+      if (s.status === 'detected') {
+        browsersToClose.add(s.browser);
+      }
+    }
+    if (closeProcess) {
+      for (const b of browsersToClose) {
+        const result = await closeWindowsBrowser(b);
+        if (!result.closed) {
+          for (const session of this.cachedBrowsers.sessions) {
+            if (session.browser === b) this.clearedBrowserSessionIds.delete(session.id);
+          }
+          throw new ActionError(result.code ?? 'browserCloseFailed', result.detail);
+        }
+      }
+    }
+    await this.refreshBrowserAndAppMonitors();
+  }
+
+  public async setBrowserAutoDetect(enabled: boolean): Promise<void> {
+    if (this.browserAutoDetect !== enabled) {
+      this.browserAutoDetect = enabled;
+      this.browserBaselineReady = false;
+      this.browserGeneration++;
+      this.browsersInFlight = null;
+      this.saveConfig();
+    }
+    await this.refreshBrowserMonitor();
+  }
+
+  public addTrustedItem(kind: TrustedItem['kind'], value: string, label?: string): TrustedItem | null {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const existing = this.trustedItems.find(
+      (t) => t.kind === kind && t.value.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) return existing;
+
+    const item: TrustedItem = {
+      id: crypto.randomUUID(),
+      kind,
+      value: trimmed,
+      label: (label || trimmed).trim().slice(0, 60),
+      addedAt: new Date().toISOString(),
+    };
+    this.trustedItems.unshift(item);
+
+    for (const f of this.filesMap.values()) {
+      if (f.status === 'pending' && (this.isTrustedValue('file', f.name) || this.isTrustedValue('file', f.path))) {
+        f.status = 'kept';
+      }
+    }
+    for (const a of this.appsMap.values()) {
+      if (a.status === 'pending' && (this.isTrustedValue('app', a.name) || this.isTrustedValue('app', a.installPath))) {
+        a.status = 'trusted';
+      }
+    }
+    this.saveConfig();
+    return item;
+  }
+
+  public removeTrustedItem(id: string): boolean {
+    const before = this.trustedItems.length;
+    this.trustedItems = this.trustedItems.filter((t) => t.id !== id);
+    if (this.trustedItems.length !== before) this.saveConfig();
+    return this.trustedItems.length !== before;
+  }
+
+  public markNotificationRead(id: string): void {
+    const target = this.notifications.find((n) => n.id === id);
+    if (target) target.read = true;
+  }
+
+  public markAllNotificationsRead(): void {
+    for (const n of this.notifications) {
+      n.read = true;
+    }
+  }
+
+  public async updateBackgroundConfig(
+    partial: Partial<Pick<BackgroundModeConfig, 'runAtStartup' | 'hideFromTaskbarOnMinimize' | 'trayModeActive'>>
+  ): Promise<void> {
+    if (typeof partial.runAtStartup === 'boolean' && partial.runAtStartup !== this.background.runAtStartup) {
+      this.host.applyStartup(partial.runAtStartup);
+      this.background.runAtStartup = this.host.startupEnabled();
+    }
+    if (typeof partial.hideFromTaskbarOnMinimize === 'boolean') {
+      this.background.hideFromTaskbarOnMinimize = partial.hideFromTaskbarOnMinimize;
+    }
+    this.saveConfig();
+  }
+
+  public async completeCleanWizard(options: {
+    keepFileIds: string[];
+    deleteFileIds: string[];
+    confirmDelete: boolean;
+    trustAppIds: string[];
+    clearBrowsers: boolean;
+    closeBrowsers: boolean;
+    permanent: boolean;
+    lockAfterClean: boolean;
+  }): Promise<ActionResult> {
+    if (options.deleteFileIds.length > 0 && !options.confirmDelete) {
+      return failure('confirmRequired', 'Explicit confirmation required to delete selected files.');
+    }
+    if (options.keepFileIds.length > 0) {
+      this.keepFilesBatch(options.keepFileIds);
+    }
+    if (options.deleteFileIds.length > 0) {
+      const delRes = await this.deleteFilesBatchConfirmed(options.deleteFileIds, true, options.permanent);
+      if (!delRes.ok) return delRes;
+    }
+    for (const appId of options.trustAppIds) {
+      this.trustApp(appId);
+    }
+    if (options.clearBrowsers) {
+      await this.clearAllBrowsers(options.closeBrowsers);
+    }
+    this.markAllNotificationsRead();
+    this.endShift();
+    if (options.lockAfterClean) {
+      const result = await this.lockNow('manual');
+      if (!result.executed) return failure('lockFailed', result.detail);
+    }
+    return { ok: true };
+  }
+
+  public updateProtection(partial: Partial<ProtectionConfig>): ProtectionConfig {
+    if (typeof partial.enabled === 'boolean') {
+      this.protection.enabled = partial.enabled;
+    }
+    if (partial.idleTimeoutMinutes !== undefined) {
+      this.protection.idleTimeoutMinutes = validateTimeoutMinutes(
+        partial.idleTimeoutMinutes,
+        this.protection.idleTimeoutMinutes
+      );
+    }
+    if (partial.warningSeconds !== undefined) {
+      this.protection.warningSeconds = validateWarningSeconds(
+        partial.warningSeconds,
+        this.protection.warningSeconds
+      );
+    }
+    this.recordActivity();
+    this.saveConfig();
+    return { ...this.protection };
+  }
+
+  public async lockNow(reason: 'idle-timeout' | 'manual'): Promise<LockLogEntry> {
+    if (this.locking || this.locked) return {
+      id: crypto.randomUUID(), timestamp: new Date().toISOString(), mode: 'windows-native',
+      reason, executed: false, detail: 'Windows locking is already in progress.',
+    };
+    this.locking = true;
+    try {
+      const outcome = await triggerWindowsLock();
+      if (outcome.executed) this.lockCountInShift += 1;
+      const entry: LockLogEntry = {
+        id: crypto.randomUUID(), timestamp: new Date().toISOString(),
+        mode: 'windows-native', reason, executed: outcome.executed, detail: outcome.detail,
+      };
+      this.lastLockEvent = entry;
+      return entry;
+    } finally {
+      this.locking = false;
+      this.recordActivity();
+    }
+  }
+
+  public addWatchedFolder(
+    folderPath: string,
+    label?: string
+  ): ActionResult & { folder?: WatchedFolder } {
+    if (!path.isAbsolute(folderPath) || folderPath.startsWith('\\\\')) {
+      return failure('invalidFolder', 'Choose an absolute path on a local drive.');
+    }
+    let resolved: string;
+    try { resolved = fs.realpathSync.native(path.resolve(folderPath)); }
+    catch { return failure('invalidFolder', 'The folder is unavailable.'); }
+    const parsedRoot = path.parse(resolved).root;
+    const appRoot = path.resolve(process.cwd());
+    if (!resolved || resolved === parsedRoot || resolved === appRoot) {
+      return failure('folderRefused', 'Refused: choose a specific user folder rather than drive root or app directory.');
+    }
+    if (!fs.existsSync(resolved)) {
+      return failure('invalidFolder', 'Directory does not exist on disk.');
+    }
+    const stat = fs.statSync(resolved);
+    if (!stat.isDirectory()) {
+      return failure('invalidFolder', 'Provided path is not a directory.');
+    }
+
+    const existing = this.watchedFolders.find((f) => path.resolve(f.path) === resolved);
+    if (existing) {
+      existing.enabled = true;
+      existing.exists = true;
+      this.captureFolderBaseline(existing);
+      this.refreshWatchers();
+      this.saveConfig();
+      return { ok: true, folder: existing };
+    }
+
+    const folder: WatchedFolder = {
+      id: crypto.createHash('sha1').update(resolved).digest('hex').slice(0, 10),
+      label: sanitizeFolderLabel(label, resolved),
+      path: resolved,
+      enabled: true,
+      exists: true,
+    };
+    this.watchedFolders.push(folder);
+    this.captureFolderBaseline(folder);
+    this.refreshWatchers();
+    this.saveConfig();
+    return { ok: true, folder };
+  }
+
+  public toggleWatchedFolder(id: string, enabled?: boolean): WatchedFolder | null {
+    const folder = this.watchedFolders.find((f) => f.id === id);
+    if (!folder) return null;
+    const next = enabled ?? !folder.enabled;
+    if (next === folder.enabled) return folder;
+    folder.enabled = next;
+    if (folder.enabled) {
+      this.captureFolderBaseline(folder);
+    }
+    this.refreshWatchers();
+    this.saveConfig();
+    return folder;
+  }
+
+  public removeWatchedFolder(id: string): boolean {
+    const target = this.watchedFolders.find((f) => f.id === id);
+    if (!target || target.systemFolder) return false;
+    this.watchedFolders = this.watchedFolders.filter((f) => f.id !== id);
+    this.refreshWatchers();
+    this.saveConfig();
+    return true;
+  }
+
+  public getState(): ShiftSessionState {
+    const idle = this.getIdleState();
+
+    const files = Array.from(this.filesMap.values()).sort(
+      (a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime()
+    );
+    const apps = Array.from(this.appsMap.values()).sort(
+      (a, b) => new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime()
+    );
+
+    return {
+      shiftId: this.shiftId,
+      active: this.active,
+      operatorLabel: this.operatorLabel,
+      startedAt: this.startedAt,
+      endedAt: this.endedAt,
+      platform: process.platform,
+      windowsNativeLockSupported: process.platform === 'win32',
+      watchedFolders: this.watchedFolders.map((f) => ({ ...f })),
+      files,
+      apps,
+      browsers: {
+        ...this.cachedBrowsers,
+        sessions: this.active ? this.cachedBrowsers.sessions.map((s) => ({ ...s })) : [],
+      },
+      notifications: this.notifications.map((n) => ({ ...n })),
+      trustedItems: this.trustedItems.map((t) => ({ ...t })),
+      shiftHistory: this.shiftHistory.map((h) => ({ ...h })),
+      background: { ...this.background },
+      protection: { ...this.protection },
+      ownerSecurity: { pinEnabled: this.ownerPinEnabled() },
+      idle,
+      lastLockEvent: this.lastLockEvent,
+    };
+  }
+}
+
+export async function startServer(host: DesktopHost) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+    next();
+  });
+  app.use('/api', (req, res, next) => {
+    const token = Buffer.from(req.get('x-zamudesk-access') ?? '');
+    const expected = Buffer.from(host.token);
+    if (token.length !== expected.length || !crypto.timingSafeEqual(token, expected)) {
+      res.status(403).json({ error: 'Local desktop session required.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+  app.use(express.json({ limit: '256kb' }));
+  const manager = new ShiftManager(host);
+
+  /**
+   * Optional owner PIN: when set, ending a running shift, switching monitoring off, or clearing history needs it.
+   * Without a PIN every action is allowed as before.
+   */
+  const requireOwnerPin = (req: express.Request, res: express.Response): boolean => {
+    const gate = manager.checkOwnerPin(req.body?.pin);
+    if (gate === 'ok') return true;
+    res.status(403).json({
+      error: gate === 'missing' ? 'Owner PIN required.' : 'Owner PIN incorrect.',
+      code: gate === 'missing' ? 'pinRequired' : 'pinInvalid',
+    });
+    return false;
+  };
+
+  app.get('/api/state', (_req, res) => {
+    res.json(manager.getState());
+  });
+
+  app.post('/api/shift/start', (req, res) => {
+    const operatorLabel = typeof req.body?.operatorLabel === 'string' ? req.body.operatorLabel : undefined;
+    manager.startNewShift(operatorLabel);
+    res.json(manager.getState());
+  });
+
+  app.post('/api/shift/end', (req, res) => {
+    if (manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
+    manager.endShift();
+    res.json(manager.getState());
+  });
+
+  app.post('/api/history/clear', (req, res) => {
+    if (manager.ownerPinEnabled() && !requireOwnerPin(req, res)) return;
+    manager.clearShiftHistory();
+    res.json(manager.getState());
+  });
+
+  app.post('/api/shift/complete-clean', async (req, res) => {
+    if (manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
+    const body = req.body || {};
+    const result = await manager.completeCleanWizard({
+      keepFileIds: Array.isArray(body.keepFileIds) ? body.keepFileIds.filter((x: unknown): x is string => typeof x === 'string') : [],
+      deleteFileIds: Array.isArray(body.deleteFileIds) ? body.deleteFileIds.filter((x: unknown): x is string => typeof x === 'string') : [],
+      confirmDelete: body.confirmDelete === true,
+      trustAppIds: Array.isArray(body.trustAppIds) ? body.trustAppIds.filter((x: unknown): x is string => typeof x === 'string') : [],
+      clearBrowsers: body.clearBrowsers === true,
+      closeBrowsers: body.closeBrowsers === true,
+      permanent: body.permanent === true,
+      lockAfterClean: body.lockAfterClean === true,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'Clean wizard failed', code: result.code ?? 'generic' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/files/scan', async (_req, res) => {
+    manager.scanEnabledFolders();
+    await manager.refreshBrowserAndAppMonitors();
+    res.json(manager.getState());
+  });
+
+  app.post('/api/files/keep', (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id : '';
+    const updated = manager.keepFile(id);
+    if (!updated) {
+      res.status(404).json({ error: 'File not found', code: 'fileNotFound' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/files/keep-batch', (req, res) => {
+    const ids = Array.isArray(req.body?.ids)
+      ? req.body.ids.filter((x: unknown): x is string => typeof x === 'string')
+      : [];
+    manager.keepFilesBatch(ids);
+    res.json(manager.getState());
+  });
+
+  app.post('/api/files/delete', async (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id : '';
+    const confirmed = req.body?.confirmed === true;
+    const result = await manager.deleteFileConfirmed(id, confirmed, req.body?.permanent === true);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'Delete rejected', code: result.code ?? 'generic' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/files/delete-batch', async (req, res) => {
+    const ids = Array.isArray(req.body?.ids)
+      ? req.body.ids.filter((x: unknown): x is string => typeof x === 'string')
+      : [];
+    const confirmed = req.body?.confirmed === true;
+    const result = await manager.deleteFilesBatchConfirmed(ids, confirmed, req.body?.permanent === true);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'Batch delete rejected', code: result.code ?? 'generic' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/apps/trust', (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id : '';
+    const updated = manager.trustApp(id);
+    if (!updated) {
+      res.status(404).json({ error: 'App not found', code: 'appNotFound' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/apps/remove', async (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id : '';
+    const confirmed = req.body?.confirmed === true;
+    const result = await manager.removeAppConfirmed(id, confirmed);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'App removal rejected', code: result.code ?? 'generic' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/browsers/refresh', async (_req, res) => {
+    await manager.refreshBrowserMonitor();
+    res.json(manager.getState());
+  });
+
+  app.post('/api/browsers/toggle', async (req, res) => {
+    const enabled = req.body?.enabled === true;
+    if (!enabled && manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
+    await manager.setBrowserAutoDetect(enabled);
+    res.json(manager.getState());
+  });
+
+  app.post('/api/browsers/clear', async (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id : '';
+    const closeProcess = req.body?.closeProcess === true;
+    if (id) {
+      await manager.clearBrowserSession(id, closeProcess);
+    } else {
+      await manager.clearAllBrowsers(closeProcess);
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/notifications/read', (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id : '';
+    if (id) manager.markNotificationRead(id);
+    res.json(manager.getState());
+  });
+
+  app.post('/api/notifications/read-all', (_req, res) => {
+    manager.markAllNotificationsRead();
+    res.json(manager.getState());
+  });
+
+  app.post('/api/trusted', (req, res) => {
+    const kind =
+      req.body?.kind === 'app' || req.body?.kind === 'folder' || req.body?.kind === 'file'
+        ? req.body.kind
+        : 'file';
+    const value = typeof req.body?.value === 'string' ? req.body.value : '';
+    const label = typeof req.body?.label === 'string' ? req.body.label : undefined;
+    const item = manager.addTrustedItem(kind, value, label);
+    if (!item) {
+      res.status(400).json({ error: 'Provide a valid file, folder, or app name.', code: 'trustedInvalid' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.delete('/api/trusted/:id', (req, res) => {
+    manager.removeTrustedItem(req.params.id);
+    res.json(manager.getState());
+  });
+
+  app.post('/api/background', async (req, res) => {
+    await manager.updateBackgroundConfig(req.body || {});
+    res.json(manager.getState());
+  });
+
+  app.post('/api/folders', (req, res) => {
+    const folderPath = typeof req.body?.path === 'string' ? req.body.path : '';
+    const label = typeof req.body?.label === 'string' ? req.body.label : undefined;
+    const result = manager.addWatchedFolder(folderPath, label);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error, code: result.code ?? 'generic' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/folders/:id/toggle', (req, res) => {
+    const enabled = typeof req.body?.enabled === 'boolean' ? req.body.enabled : undefined;
+    const folder = manager.findWatchedFolder(req.params.id);
+    const switchingOff = Boolean(folder?.enabled) && (enabled === undefined || enabled === false);
+    if (switchingOff && manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
+    const updated = manager.toggleWatchedFolder(req.params.id, enabled);
+    if (!updated) {
+      res.status(404).json({ error: 'Folder not found', code: 'folderNotFound' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.delete('/api/folders/:id', (req, res) => {
+    if (manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
+    const ok = manager.removeWatchedFolder(req.params.id);
+    if (!ok) {
+      res.status(400).json({ error: 'Cannot remove folder', code: 'folderRemoveRefused' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/protection', (req, res) => {
+    if (req.body?.enabled === false && manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
+    manager.updateProtection(req.body || {});
+    res.json(manager.getState());
+  });
+
+  app.get('/api/settings/export', (_req, res) => {
+    res.json(manager.exportSettings());
+  });
+
+  app.post('/api/settings/import', (req, res) => {
+    if (manager.ownerPinEnabled() && !requireOwnerPin(req, res)) return;
+    const result = manager.importSettings(req.body?.backup);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'Import rejected', code: result.code ?? 'generic' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/security/pin', (req, res) => {
+    const result = manager.setOwnerPin(req.body?.newPin, req.body?.currentPin);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'PIN rejected', code: result.code ?? 'generic' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/security/pin/remove', (req, res) => {
+    const result = manager.removeOwnerPin(req.body?.pin);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'PIN rejected', code: result.code ?? 'generic' });
+      return;
+    }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/activity/ping', (_req, res) => {
+    manager.recordActivity();
+    res.json(manager.getState());
+  });
+
+  app.post('/api/lock', async (_req, res) => {
+    const result = await manager.lockNow('manual');
+    if (!result.executed) { res.status(503).json({ error: result.detail, code: 'lockFailed' }); return; }
+    res.json(manager.getState());
+  });
+
+  app.use('/api', (_req, res) => { res.status(404).json({ error: 'Action unavailable.', code: 'generic' }); });
+  app.use(express.static(host.rendererDirectory));
+  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if (error instanceof ActionError) {
+      res.status(400).json({ error: error.message, code: error.code });
+      return;
+    }
+    console.error(error);
+    res.status(400).json({ error: 'ZamuVault could not complete that action.', code: 'generic' });
+  });
+
+  const server = await new Promise<Server>((resolve, reject) => {
+    const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+    instance.once('error', reject);
+  }).catch(error => { manager.dispose(); throw error; });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Local service unavailable.');
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    setWindowsLocked: (locked: boolean) => manager.setWindowsLocked(locked),
+    minimizeToTray: () => manager.minimizeToTray(),
+    resumeDownloads: () => manager.toggleWatchedFolder('win-downloads', true),
+    close: () => { manager.dispose(); server.close(); },
+  };
+}
+
+

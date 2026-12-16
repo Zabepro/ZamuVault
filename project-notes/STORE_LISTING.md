@@ -1,0 +1,194 @@
+# ZamuVault – Microsoft Store listing kit
+
+This folder is for the Partner Center submission of the Windows (MSIX) app. The existing Partner
+Center product was created as **ZamuDesk** (Store ID `9PJ2RTB3QJDJ`, Submission 1 on 03/12/2026,
+unavailable on the Store). The app itself has been called **ZamuVault** since stage 3, so the listing
+below uses ZamuVault. The product identity (package name, publisher) never changes.
+
+## 0. Values needed before the package can be built
+
+From Partner Center → **Product management** → **Product Identity**, copy these exactly:
+
+1. **Package/Identity/Name** (for example `12345ZamuDesk.ZamuVault`)
+2. **Package/Identity/Publisher** (the full `CN=...` value)
+3. **Package/Properties/PublisherDisplayName**
+
+Also open **Manage app names** and reserve **ZamuVault** (or confirm it is already reserved), because the
+manifest display name is `ZamuVault`. No code-signing certificate is needed for a Store MSIX.
+
+## 1. Product identity (copy from Partner Center → Product Identity)
+
+| Field | Partner Center name | Used in |
+| --- | --- | --- |
+| Package name | `Package/Identity/Name` (for example `XXXX.ZamuDesk`) | `.\Build-StorePackage.ps1 -PackageName` |
+| Publisher | `Package/Identity/Publisher` (`CN=...`) | `-Publisher` |
+| Publisher display name | `Package/Properties/PublisherDisplayName` | `-PublisherDisplayName` |
+
+Never upload the validation package (`release\ZamuDesk-*-x64-validation.msix`). It uses
+`ZamuDesk.Validation` / `CN=ZamuDesk Validation` and is only for local testing.
+
+## 2. Store name
+
+1. Partner Center → **Manage app names** → reserve **ZamuVault** (if it is free) and choose it for the
+   submission. The listing name is separate from the package identity; no rebuild is needed for it.
+2. To make the product available again: **Pricing and availability** → set the markets (for example
+   Tanzania and all other markets) and availability to **available** → Save. The **Make product
+   available** button on the overview opens the same place.
+
+## 3. Build the package to submit
+
+Install the Windows SDK, or download only the packaging tools (no admin needed):
+
+```powershell
+$dir = '.cache\windows-sdk-buildtools'
+New-Item -ItemType Directory -Path $dir -Force | Out-Null
+Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.28000.3231/microsoft.windows.sdk.buildtools.10.0.28000.3231.nupkg' -OutFile "$dir\tools.nupkg"
+Expand-Archive "$dir\tools.nupkg" -DestinationPath "$dir\extracted" -Force
+```
+
+`Build-StorePackage.ps1` finds `makeappx.exe` there automatically, or use `-MakeAppxPath`.
+
+Version in `package.json` must be higher than the version already published (currently 1.6.0 →
+manifest version `1.6.0.0`).
+
+```powershell
+.\Build-StorePackage.ps1 `
+  -PackageName '<Package/Identity/Name>' `
+  -Publisher 'CN=<publisher>' `
+  -PublisherDisplayName '<PublisherDisplayName>'
+```
+
+- **Do not sign the Store package.** Microsoft re-signs MSIX/AppX packages with a Microsoft
+  certificate after certification, so Partner Center does not need a `.pfx` or certificate thumbprint.
+  An unsigned MSIX is the normal Store submission.
+- Signing (`-CertPath` + `-CertPassword`, or `-CertThumbprint`) is only for installing the same package
+  outside the Store (sideloading/enterprise), where the certificate subject must match the Publisher.
+- `DisplayName` in the manifest is `ZamuVault`. Reserve **ZamuVault** under **Manage app names** and use
+  it as the product display name, otherwise package validation fails even though the identity name is
+  still `ZamuDesk...`.
+- Test the generated `release\ZamuDesk-1.6.0-x64.msix` on Windows 10 and 11 (install, open, start a
+  shift) before uploading. For local install, use a self-signed test certificate; never upload that
+  signed copy to the Store.
+
+## 4. Submit an update
+
+1. Partner Center → **Start update** (the blue button on the Overview).
+2. **Packages** → upload the **unsigned** `ZamuDesk-1.6.0-x64.msix` → wait for **Package validation**
+   to pass.
+3. **Store listing** → set the product name to **ZamuVault** (a reserved name), then update the
+   descriptions, screenshots and logo (below).
+4. **Pricing and availability** → **Make product available**, select the markets (for example Tanzania
+   and all other markets), then Save.
+5. **Submit** and wait for certification (usually 1–3 working days). After publishing, the Store signs
+   the package and handles updates automatically.
+
+## 5. Listing assets
+
+| Asset | Requirement | Where it comes from |
+| --- | --- | --- |
+| Store logo | 300×300 PNG, transparent background | `packaging\Assets\StoreListingLogo.png` (drawn by `packaging/make-logo.py`) |
+| Screenshots (desktop) | 1366×768 or larger, PNG; at least 1, up to 10 | Capture the installed app (see below) |
+| Promotional art (optional) | 720×1080 or 1080×1920 | Optional for MSIX/PWA |
+| Package tiles | 44, 150, 310, wide 310×150 + scale variants | `packaging\Assets\` (already included) |
+
+Screenshot set to capture (Kiswahili and/or English, light theme reads best in the Store):
+
+1. Home during an active shift (status banner, checklist, activity).
+2. Review (Ukaguzi) with a few pending files and the real file icons.
+3. End-shift wizard (Maliza Zamu).
+4. Programu (new apps list).
+5. Vivinjari (Chrome/Edge status and privacy promises).
+6. Ripoti (summary tiles, history, export/print buttons).
+7. Mipangilio (appearance, owner PIN, backup section).
+
+Capture from the installed build at 100% scaling, window maximised (1920×1080 screen gives
+1920×1080 screenshots; 1366×768 also accepted). Do not use mock screenshots with test data that
+contains real-looking personal paths — use a clean demo PC or the `ZAMUVAULT_DATA_DIR` development
+folder.
+
+## 6. Listing text (copy/paste)
+
+### Kiswahili
+
+**Jina:** ZamuVault
+
+**Maelezo mafupi (short description, ≤ 270 herufi):**
+> Usimamizi salama wa zamu kwenye kompyuta inayotumiwa kwa pamoja. Kagua faili na programu mpya, funga vivinjari na kabidhi PC safi kwa mtu anayefuata.
+
+**Maelezo (description):**
+> ZamuVault ni msaidizi wa Windows kwa maduka ya mtandao, maofisi ya pamoja na kompyuta zinazotumiwa na watu wengi. Anza zamu, kisha programu ifuatilie kila kitu muhimu kinachobadilika kwenye kompyuta hadi zamu ifungwe.
+>
+> **Faili mpya:** Faili zinazojitokeza kwenye Downloads na folda unazochagua zinaonekana kwenye Ukaguzi. Unaweza kuziacha, kuzihamisha kwenye Recycle Bin au kuzifuta kwa uthibitisho.
+>
+> **Programu na vivinjari:** Programu mpya zilizosakinishwa na akaunti zinazoingia kwenye Chrome au Edge zinaonekana kwenye orodha. ZamuVault haisomi manenosiri, cookies wala historia ya kivinjari.
+>
+> **Kujifunga kiotomatiki:** Baada ya muda usio na matumizi, onyo linaonekana kisha Windows inafunga skrini yenyewe.
+>
+> **Zamu inaendelea:** Hata ZamuVault ikifungwa au kompyuta izimwe, zamu inayoendelea inahifadhiwa na kuendelea mara inapofunguliwa.
+>
+> **Ripoti na faragha:** Ripoti za zamu zinaweza kuhifadhiwa kwa CSV au kuchapishwa/kuhamishiwa PDF. Data yote inabaki kwenye kompyuta yako — hakuna akaunti, hakuna cloud.
+>
+> Inapatikana kwa Kiswahili na Kiingereza, na ina hali ya mwanga na giza.
+
+**Vipengele (features, one per line, ≤ 200 herufi):**
+- Fuatilia faili mpya kwenye folda ulizochagua wakati wa zamu
+- Orodha ya programu mpya zilizosakinishwa
+- Onyo la akaunti zinazoingia kwenye Chrome na Edge bila kusoma manenosiri
+- Kujifunga kiotomatiki kwa muda usio na matumizi
+- Zamu inaendelea hata baada ya programu kufungwa au kuanzishwa upya
+- Ripoti za CSV, kuchapisha na kuhamisha PDF
+- Arifa za Windows na menyu ya tray kwa vitendo vya haraka
+- Data yote inabaki kwenye kompyuta (faragha kamili)
+- Kiswahili na Kiingereza, mwanga na giza
+
+### English
+
+**Name:** ZamuVault
+
+**Short description (≤ 270 characters):**
+> Safe shift handover for shared Windows PCs. Review new files and apps, close browsers and hand over a clean computer to the next person.
+
+**Description:**
+> ZamuVault is a Windows assistant for internet cafés, shared offices and computers used by several people. Start a shift and let the app track what matters on the PC until the shift is closed.
+>
+> **New files:** Files that appear in Downloads and the folders you choose are listed in Review. Keep them, move them to the Recycle Bin or delete them after confirmation.
+>
+> **Apps and browsers:** Newly installed apps and accounts signed in to Chrome or Edge are listed. ZamuVault never reads passwords, cookies or browser history.
+>
+> **Auto-lock:** After the idle time you choose a warning appears, then Windows locks the screen by itself.
+>
+> **Shifts survive restarts:** Even if ZamuVault closes or the computer restarts, the running shift is saved and continues when the app opens again.
+>
+> **Reports and privacy:** Save shift reports as CSV or print/save them as PDF. All data stays on this computer — no accounts, no cloud.
+>
+> Available in Swahili and English, with light and dark themes.
+
+**Features:**
+- Track new files in the folders you choose during a shift
+- List newly installed apps
+- Alerts for accounts signed in to Chrome and Edge, never passwords
+- Auto-lock after idle time with a warning
+- Shifts continue after the app closes or restarts
+- CSV reports, print and save as PDF
+- Windows notifications and tray quick actions
+- All data stays on the computer (privacy by design)
+- Swahili and English, light and dark themes
+
+## 7. Other listing fields
+
+- **Category:** Business (or Utilities & tools if Business is not offered for your account).
+- **Support URL / Privacy policy URL:** required for many accounts. Host a short page that states:
+  "ZamuVault stores all settings, shift history and reports only on the local computer in
+  `%APPDATA%\\ZamuVault`. It does not send data to any server." Include a contact e-mail.
+- **Age rating:** complete the questionnaire (no user-generated content, no ads, no purchases).
+- **Pricing:** Free. No in-app purchases, no add-ons.
+- **System requirements:** Windows 10 version 1809 (build 17763) or later, Windows 11, x64.
+- **Copyright:** © 2026 ZamuVault.
+
+## 8. Common reasons the first upload looked wrong
+
+1. Old submission (03/12/2026) was made before the ZamuVault rename and the 1.2–1.6 redesign, so
+   the Store showed the old ZamuDesk app and old icon.
+2. The validation MSIX has a different identity (`ZamuDesk.Validation`) and a different Publisher.
+3. Missing screenshots, a 300×300 Store logo and a description in the listing.
+4. Availability not set to available, so the product showed "Unavailable on Store".

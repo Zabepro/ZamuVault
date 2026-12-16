@@ -1,0 +1,31 @@
+ZAMUVAULT SOFTWARE LICENSE
+
+Copyright (c) ZamuVault. All rights reserved.
+
+IMPORTANT: Please read this notice before installing or using ZamuVault.
+
+1. LICENSE
+ZamuVault is proprietary software. If you have been authorized to use it, you
+may install and use it for your own or your organization’s internal purposes.
+This notice does not transfer ownership of the software to you.
+
+2. RESTRICTIONS
+Except where applicable law expressly permits otherwise, you may not copy,
+modify, adapt, reverse engineer, publish, sublicense, sell, or redistribute
+ZamuVault or any part of it without prior written permission from the
+rights holder.
+
+3. OWNERSHIP
+ZamuVault and all associated intellectual property rights remain with the
+rights holder. All rights not expressly granted in this notice are reserved.
+
+4. NO WARRANTY
+To the extent permitted by applicable law, ZamuVault is provided “as is,”
+without warranties or conditions of any kind. Your statutory rights, if any,
+are not affected by this notice.
+
+5. ACCEPTANCE
+By selecting “I Agree” and continuing with installation, you confirm that you
+have read and agree to this notice and are authorized to install the software.
+
+If you do not agree, select “Cancel” to stop the installation.

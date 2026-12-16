@@ -1,0 +1,39 @@
+{
+  "name": "zamuvault",
+  "productName": "ZamuVault",
+  "private": true,
+  "author": "ZamuVault",
+  "version": "1.6.1",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/server.cjs",
+    "lint": "tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --import tsx --test src/server/*.test.ts",
+    "setup": "powershell -NoProfile -ExecutionPolicy Bypass -File Build-Setup.ps1"
+  },
+  "devDependencies": {
+    "@fontsource/jetbrains-mono": "^5.2.0",
+    "@fontsource/plus-jakarta-sans": "^5.2.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "electron": "^40.0.0",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.25.0",
+    "express": "^5.1.0",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0"
+  },
+  "description": "Privacy and shift handover for shared Windows computers.",
+  "main": "electron-main.cjs"
+}

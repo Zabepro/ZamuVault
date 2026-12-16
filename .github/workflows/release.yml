@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish (for example v1.6.1)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows-setup:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check that package.json matches the tag
+        shell: pwsh
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          $version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:TAG) {
+            throw "package.json says $version but the tag is $env:TAG. Bump package.json before tagging."
+          }
+
+      - name: Type check
+        run: npm run lint
+
+      - name: Tests
+        run: npm test
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./Build-Setup.ps1 -SkipChecks
+
+      - name: Build the update feed
+        shell: pwsh
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          $base = "https://github.com/${{ github.repository }}/releases/download/$env:TAG"
+          ./Publish-Update.ps1 -SkipBuild -BaseUrl $base `
+            -NotesSw @('Marekebisho na maboresho ya usalama.') `
+            -NotesEn @('Fixes and security improvements.')
+
+      - name: Publish the release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          name: ZamuVault ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          draft: true
+          files: |
+            updates/update.json
+            updates/ZamuVault-Setup-*-x64.exe
+          body: |
+            Windows setup and the in-app update feed for this version.
+
+            Existing installations update from **Settings → App updates → Update now**.
