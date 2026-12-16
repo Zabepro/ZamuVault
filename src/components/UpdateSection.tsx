@@ -229,7 +229,7 @@ export function UpdateSection({ dict, lang, version }: { dict: Dictionary; lang:
       return (
         <div className="space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-semibold text-ink">{fill(s.downloadingTitle, { version })}</p>
+            <p className="text-sm font-semibold text-ink">{fill(s.downloadingTitle, { version: latest })}</p>
             <p className="font-mono text-xs text-ink-3 tabular-nums">
               {fill(s.downloadingHint, {
                 done: `${Math.round(status.downloadedBytes / (1024 * 1024))} MB`,
@@ -240,8 +240,9 @@ export function UpdateSection({ dict, lang, version }: { dict: Dictionary; lang:
           </div>
           <div
             className="zv-progress"
+            data-live="true"
             role="progressbar"
-            aria-label={fill(s.downloadingTitle, { version })}
+            aria-label={fill(s.downloadingTitle, { version: latest })}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
