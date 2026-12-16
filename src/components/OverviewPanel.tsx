@@ -9,10 +9,10 @@ import {
   Globe,
   History,
   Inbox,
-  Monitor,
   Play,
   RefreshCw,
   Shield,
+  Snowflake,
   TimerReset,
   type LucideIcon,
 } from 'lucide-react';
@@ -25,6 +25,7 @@ import {
 } from '../shared/format';
 import type { Dictionary } from '../shared/i18n';
 import { describeNotification } from '../shared/notifications';
+import { isHolidaySeason } from '../shared/seasonal';
 import type { Language, NavSection, NotificationItem, ProtectionConfig, ShiftSessionState } from '../shared/types';
 import { HeroArt, type HeroMood } from './HeroArt';
 import { NotificationIcon } from './NotificationCenterDrawer';
@@ -102,6 +103,42 @@ interface CheckItem {
 }
 
 const RECENT_LIMIT = 8;
+
+const HOLIDAY_SNOWFLAKES = [
+  { left: 6, top: 7, size: 17, delay: -2.1, duration: 12, color: '#D8EAFF' },
+  { left: 15, top: 24, size: 14, delay: -8.3, duration: 14, color: '#FFD166' },
+  { left: 25, top: 10, size: 16, delay: -4.7, duration: 13, color: '#8FE3BE' },
+  { left: 36, top: 42, size: 13, delay: -10.2, duration: 15, color: '#FF8D93' },
+  { left: 47, top: 7, size: 18, delay: -6.4, duration: 12, color: '#D8EAFF' },
+  { left: 58, top: 35, size: 14, delay: -1.5, duration: 14, color: '#FFD166' },
+  { left: 69, top: 15, size: 17, delay: -9.1, duration: 15, color: '#FF8D93' },
+  { left: 79, top: 48, size: 13, delay: -5.3, duration: 13, color: '#8FE3BE' },
+  { left: 89, top: 5, size: 16, delay: -11.2, duration: 14, color: '#D8EAFF' },
+  { left: 96, top: 34, size: 14, delay: -7.6, duration: 16, color: '#FFD166' },
+];
+
+function HolidaySnowfall() {
+  if (!isHolidaySeason(new Date())) return null;
+  return (
+    <div aria-hidden="true" className="zv-holiday-snow">
+      {HOLIDAY_SNOWFLAKES.map((flake, index) => (
+        <Snowflake
+          key={index}
+          size={flake.size}
+          strokeWidth={2.2}
+          className="zv-holiday-snowflake"
+          style={{
+            left: `${flake.left}%`,
+            top: `${flake.top}%`,
+            animationDelay: `${flake.delay}s`,
+            animationDuration: `${flake.duration}s`,
+            color: flake.color,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 
 export function OverviewPanel({
   dict,
@@ -249,20 +286,17 @@ export function OverviewPanel({
         className="relative isolate overflow-hidden rounded-[22px] text-white shadow-[0_18px_40px_-18px_rgb(20_30_90_/_0.55)]"
       >
         <HeroArt mood={mood} />
-        <div className="relative flex flex-col gap-7 p-6 sm:p-8 @3xl:flex-row @3xl:items-center">
+        <HolidaySnowfall />
+        <div className="relative z-10 flex flex-col gap-7 p-6 sm:p-8 @3xl:flex-row @3xl:items-center">
           <div className="min-w-0 flex-1 space-y-5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
+            <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
               <span className="font-semibold text-white/90">{greeting}</span>
-              <span className="inline-flex items-center gap-1.5 text-white/65">
-                <Monitor size={14} aria-hidden="true" />
-                {state.operatorLabel}
-              </span>
               <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/90 ring-1 ring-white/15">
                 {state.active
                   ? <span className="zv-live-dot" aria-hidden="true" />
                   : <span className="h-2 w-2 rounded-full bg-white/50" aria-hidden="true" />}
                 {state.active && state.startedAt
-                  ? `${dict.shiftStatus.active} · ${fill(t.heroStarted, { time: timeFormat.format(new Date(state.startedAt)) })}`
+                  ? fill(t.heroStarted, { time: timeFormat.format(new Date(state.startedAt)) })
                   : dict.shiftStatus.standby}
               </span>
             </div>
@@ -295,7 +329,7 @@ export function OverviewPanel({
           </div>
         </div>
 
-        <dl className="relative grid grid-cols-2 border-t border-white/10 bg-[#0b123d]/30 @3xl:grid-cols-4">
+        <dl className="relative z-10 grid grid-cols-2 border-t border-white/10 bg-[#0b123d]/30 @3xl:grid-cols-4">
           {stats.map((stat, index) => (
             <div
               key={stat.label}

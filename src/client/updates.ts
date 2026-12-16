@@ -44,8 +44,11 @@ export function useUpdateStatus(): DesktopUpdateStatus | null {
 }
 
 function run(action: (() => Promise<DesktopUpdateStatus | null>) | undefined) {
-  if (!action) return Promise.resolve();
-  return action().then((next) => { if (next) publish(next); }).catch(() => {});
+  if (!action) return Promise.resolve(null);
+  return action().then((next) => {
+    if (next) publish(next);
+    return next;
+  });
 }
 
 export const updaterBridge = {

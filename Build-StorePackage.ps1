@@ -74,11 +74,29 @@ try {
     Rename-Item -LiteralPath (Join-Path $stage 'electron.exe') -NewName 'ZamuDesk.exe'
     $appRoot = Join-Path $stage 'resources\app'
     New-Item -ItemType Directory -Path $appRoot -Force | Out-Null
-    foreach ($name in 'electron-main.cjs', 'preload.cjs', 'package.json', 'dist', 'packaging') {
+    foreach ($name in 'electron-main.cjs', 'preload.cjs', 'package.json', 'dist') {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $appRoot -Recurse
     }
-    Copy-Item -LiteralPath (Join-Path $root 'packaging\Assets') -Destination $stage -Recurse
+    $runtimeAssetDirectory = Join-Path $appRoot 'packaging\Assets'
+    New-Item -ItemType Directory -Path $runtimeAssetDirectory -Force | Out-Null
+    foreach ($asset in 'ZamuVault.png', 'ZamuVault.ico', 'ZamuVault-Holiday.png', 'ZamuVault-Holiday.ico') {
+        Copy-Item -LiteralPath (Join-Path $root "packaging\Assets\$asset") -Destination $runtimeAssetDirectory
+    }
+
     [xml]$manifest = Get-Content -LiteralPath (Join-Path $root 'packaging\AppxManifest.xml') -Raw
+    $stageAssets = Join-Path $stage 'Assets'
+    New-Item -ItemType Directory -Path $stageAssets -Force | Out-Null
+    $storeAssetNames = @('Square44x44Logo', 'Square150x150Logo', 'Square310x310Logo', 'Wide310x150Logo', 'StoreLogo')
+    $storeAssets = Get-ChildItem -LiteralPath (Join-Path $root 'packaging\Assets') -File |
+        Where-Object {
+            $baseName = [IO.Path]::GetFileNameWithoutExtension($_.Name) -replace '\.scale-\d+$', ''
+            [IO.Path]::GetExtension($_.Name) -eq '.png' -and $storeAssetNames -contains $baseName
+        }
+    if (!$storeAssets) { throw 'The Store manifest assets were not found.' }
+    foreach ($asset in $storeAssets) {
+        Copy-Item -LiteralPath $asset.FullName -Destination $stageAssets
+    }
+
     $manifest.Package.Identity.SetAttribute('Version', "$version.0")
     if (!$ValidationOnly) {
         $manifest.Package.Identity.SetAttribute('Name', $PackageName)

@@ -20,6 +20,8 @@ files:
   - dist/**/*
   - packaging/Assets/ZamuVault.png
   - packaging/Assets/ZamuVault.ico
+  - packaging/Assets/ZamuVault-Holiday.png
+  - packaging/Assets/ZamuVault-Holiday.ico
 electronDist: node_modules/electron/dist
 npmRebuild: false
 asar: true

@@ -111,7 +111,6 @@ export interface ShiftHistoryEntry {
 
 export interface BackgroundModeConfig {
   runAtStartup: boolean;
-  hideFromTaskbarOnMinimize: boolean;
   trayModeActive: boolean;
   windowsStartupSupported: boolean;
 }
@@ -168,7 +167,6 @@ export interface SettingsBackup {
     shiftHistory: ShiftHistoryEntry[];
     browserAutoDetect: boolean;
     protection: ProtectionConfig;
-    hideFromTaskbarOnMinimize: boolean;
     runAtStartup: boolean;
   };
 }

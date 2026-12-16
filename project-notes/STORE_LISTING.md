@@ -49,7 +49,7 @@ Expand-Archive "$dir\tools.nupkg" -DestinationPath "$dir\extracted" -Force
 `Build-StorePackage.ps1` finds `makeappx.exe` there automatically, or use `-MakeAppxPath`.
 
 Version in `package.json` must be higher than the version already published (the last submitted
-manifest was `1.6.0.0`, so this package is `1.6.1.0`).
+manifest was `1.6.0.0`, so this package is `1.6.2.0`).
 
 ```powershell
 .\Build-StorePackage.ps1 `
@@ -66,14 +66,14 @@ manifest was `1.6.0.0`, so this package is `1.6.1.0`).
 - `DisplayName` in the manifest is `ZamuVault`. Reserve **ZamuVault** under **Manage app names** and use
   it as the product display name, otherwise package validation fails even though the identity name is
   still `ZamuDesk...`.
-- Test the generated `release\ZamuDesk-1.6.1-x64.msix` on Windows 10 and 11 (install, open, start a
+- Test the generated `release\ZamuDesk-1.6.2-x64.msix` on Windows 10 and 11 (install, open, start a
   shift) before uploading. For local install, use a self-signed test certificate; never upload that
   signed copy to the Store.
 
 ## 4. Submit an update
 
 1. Partner Center → **Start update** (the blue button on the Overview).
-2. **Packages** → upload the **unsigned** `ZamuDesk-1.6.1-x64.msix` → wait for **Package validation**
+2. **Packages** → upload the **unsigned** `ZamuDesk-1.6.2-x64.msix` → wait for **Package validation**
    to pass.
 3. **Store listing** → set the product name to **ZamuVault** (a reserved name), then update the
    descriptions, screenshots and logo (below).

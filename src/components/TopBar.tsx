@@ -1,5 +1,6 @@
 import { Bell, ClipboardCheck, Lock, Moon, Play, Sun } from 'lucide-react';
 import type { Dictionary } from '../shared/i18n';
+import { isHolidaySeason } from '../shared/seasonal';
 import type { Language } from '../shared/types';
 
 interface TopBarProps {
@@ -38,8 +39,10 @@ export function TopBar({
   busy,
 }: TopBarProps) {
   const themeLabel = resolvedTheme === 'dark' ? dict.ui.themeToLight : dict.ui.themeToDark;
+  const showHolidayAccent = isHolidaySeason(new Date());
   return (
     <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line bg-canvas/90 px-4 py-3.5 backdrop-blur sm:px-6 lg:px-8">
+      {showHolidayAccent && <span aria-hidden="true" className="zv-seasonal-accent absolute inset-x-0 bottom-0 h-0.5" />}
       <div className="min-w-0">
         <h1 className="truncate text-xl font-bold tracking-tight text-ink">{sectionTitle}</h1>
         <p className="hidden truncate text-[13px] text-ink-3 sm:block">{sectionDescription}</p>

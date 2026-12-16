@@ -234,6 +234,7 @@ export function createUpdater(options: UpdaterOptions): Updater {
   let manifest: UpdateManifest | null = null;
   let installerPath: string | null = null;
   let inFlight: 'check' | 'download' | null = null;
+  let checkPromise: Promise<UpdateSnapshot> | null = null;
   let lastProgressEmit = 0;
 
   let snapshot: UpdateSnapshot = {
@@ -267,9 +268,10 @@ export function createUpdater(options: UpdaterOptions): Updater {
   return {
     getSnapshot: () => snapshot,
 
-    async check() {
-      if (snapshot.phase === 'ready' && installerPath && existsSync(installerPath)) return snapshot;
-      if (inFlight) return snapshot;
+    check() {
+      if (snapshot.phase === 'ready' && installerPath && existsSync(installerPath)) return Promise.resolve(snapshot);
+      if (checkPromise) return checkPromise;
+      if (inFlight) return Promise.resolve(snapshot);
       inFlight = 'check';
       manifest = null;
       installerPath = null;
@@ -286,51 +288,53 @@ export function createUpdater(options: UpdaterOptions): Updater {
         errorDetail: null,
       });
 
-      if (!options.feedUrl) {
-        inFlight = null;
-        return fail('feedMissing', 'No update feed is configured.');
-      }
-
-      try {
-        const response = await fetchImpl(options.feedUrl, {
-          headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
-          redirect: 'follow',
-          signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-        });
-        if (!response.ok) {
-          throw new UpdateError('offline', `The update feed answered ${response.status}.`);
-        }
-        let raw: unknown;
+      checkPromise = Promise.resolve().then(async () => {
         try {
-          raw = await response.json();
-        } catch {
-          throw new UpdateError('invalidManifest', 'The update feed is not valid JSON.');
-        }
-        const next = normalizeManifest(raw, allowHttpHosts);
-        manifest = next;
-        const checkedAt = new Date().toISOString();
-        if (!isNewerVersion(next.version, options.currentVersion)) {
-          update({ phase: 'upToDate', latestVersion: next.version, checkedAt, errorCode: null, errorDetail: null });
+          if (!options.feedUrl) {
+            throw new UpdateError('feedMissing', 'No update feed is configured.');
+          }
+          const response = await fetchImpl(options.feedUrl, {
+            headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+            redirect: 'follow',
+            signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+          });
+          if (!response.ok) {
+            throw new UpdateError('offline', `The update feed answered ${response.status}.`);
+          }
+          let raw: unknown;
+          try {
+            raw = await response.json();
+          } catch {
+            throw new UpdateError('invalidManifest', 'The update feed is not valid JSON.');
+          }
+          const next = normalizeManifest(raw, allowHttpHosts);
+          manifest = next;
+          const checkedAt = new Date().toISOString();
+          if (!isNewerVersion(next.version, options.currentVersion)) {
+            update({ phase: 'upToDate', latestVersion: next.version, checkedAt, errorCode: null, errorDetail: null });
+            return snapshot;
+          }
+          update({
+            phase: 'available',
+            latestVersion: next.version,
+            releasedAt: next.releasedAt,
+            notes: next.notes,
+            mandatory: next.mandatory,
+            sizeBytes: next.sizeBytes,
+            checkedAt,
+            errorCode: null,
+            errorDetail: null,
+          });
           return snapshot;
+        } catch (error) {
+          const code = error instanceof UpdateError ? error.code : 'offline';
+          return fail(code, error instanceof Error ? error.message : String(error));
+        } finally {
+          inFlight = null;
+          checkPromise = null;
         }
-        update({
-          phase: 'available',
-          latestVersion: next.version,
-          releasedAt: next.releasedAt,
-          notes: next.notes,
-          mandatory: next.mandatory,
-          sizeBytes: next.sizeBytes,
-          checkedAt,
-          errorCode: null,
-          errorDetail: null,
-        });
-        return snapshot;
-      } catch (error) {
-        const code = error instanceof UpdateError ? error.code : 'offline';
-        return fail(code, error instanceof Error ? error.message : String(error));
-      } finally {
-        inFlight = null;
-      }
+      });
+      return checkPromise;
     },
 
     async download() {

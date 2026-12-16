@@ -147,6 +147,32 @@ test('updater: checking the feed reports a new version, the same version, or a b
   await fs.rm(directory, { recursive: true, force: true });
 });
 
+test('updater: overlapping checks share one request and both receive the final status', async () => {
+  let requests = 0;
+  const updater = createUpdater({
+    currentVersion: '1.6.0',
+    feedUrl: 'https://updates.example.com/update.json',
+    downloadDirectory: os.tmpdir(),
+    fetchImpl: async () => {
+      requests++;
+      await new Promise(resolve => setTimeout(resolve, 25));
+      return new Response(JSON.stringify({
+        version: '1.6.0',
+        url: 'https://updates.example.com/ZamuVault-Setup-1.6.0-x64.exe',
+        sha256: 'b'.repeat(64),
+        size: 10,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+
+  const first = updater.check();
+  const second = updater.check();
+  assert.equal(updater.getSnapshot().phase, 'checking');
+  const results = await Promise.all([first, second]);
+  assert.equal(requests, 1);
+  assert.deepEqual(results.map(result => result.phase), ['upToDate', 'upToDate']);
+});
+
 test('updater: the setup is downloaded, checked against its checksum and kept for the installer', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ZamuVault-download-'));
   const payload = Buffer.alloc(320 * 1024, 7);

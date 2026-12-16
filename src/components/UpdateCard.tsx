@@ -133,7 +133,7 @@ export function UpdateCard({ dict, onOpenSettings }: { dict: Dictionary; onOpenS
           </span>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center">
               <p className="truncate text-[12px] font-semibold text-ink">
                 {available
                   ? s.cardTitle
@@ -147,21 +147,8 @@ export function UpdateCard({ dict, onOpenSettings }: { dict: Dictionary; onOpenS
                           ? s.cardReadyTitle
                           : s.errorTitle}
               </p>
-              {available && <span className="zv-update-dot" aria-hidden="true" />}
             </div>
-            <p
-              className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-accent-ink"
-              aria-label={fill(s.cardVersionAria, { current: status.currentVersion, latest: version })}
-            >
-              <span className="tabular-nums">{status.currentVersion}</span>
-              <ArrowRight size={10} aria-hidden="true" className="shrink-0" />
-              <span className="tabular-nums">{version}</span>
-            </p>
           </div>
-
-          {available && (
-            <span className="zv-badge shrink-0 px-1.5 py-0 text-[10px]" data-tone="accent">{s.newBadge}</span>
-          )}
         </div>
 
         {available && (
@@ -194,7 +181,9 @@ export function UpdateCard({ dict, onOpenSettings }: { dict: Dictionary; onOpenS
             <button
               type="button"
               className="zv-btn-primary zv-sm min-h-8 flex-1 px-2 text-[11px]"
-              onClick={() => void updaterBridge.download()}
+              onClick={() => void updaterBridge.download().catch((error: unknown) => {
+                console.error('Could not download the update:', error);
+              })}
             >
               <CloudDownload size={13} aria-hidden="true" />
               {s.bannerAction}
@@ -204,7 +193,9 @@ export function UpdateCard({ dict, onOpenSettings }: { dict: Dictionary; onOpenS
             <button
               type="button"
               className="zv-btn zv-sm min-h-8 flex-1 px-2 text-[11px]"
-              onClick={() => void updaterBridge.check()}
+              onClick={() => void updaterBridge.check().catch((error: unknown) => {
+                console.error('Could not check for updates:', error);
+              })}
             >
               <RefreshCw size={13} aria-hidden="true" />
               {s.retryBtn}

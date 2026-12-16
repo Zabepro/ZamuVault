@@ -187,15 +187,58 @@ export function UpdatedNotice({ dict }: { dict: Dictionary }) {
 
 /** The Settings card: current version, the newest published version and the update actions. */
 export function UpdateSection({ dict, lang, version }: { dict: Dictionary; lang: Language; version: string }) {
-  const status = useUpdateStatus();
+  const updateStatus = useUpdateStatus();
+  const [manualCheckPending, setManualCheckPending] = useState(false);
+  const [manualCheckError, setManualCheckError] = useState(false);
+  const [manualResult, setManualResult] = useState<DesktopUpdateStatus | null>(null);
   const s = dict.updates;
-  // A browser preview has no updater; Settings then only shows the version in the About card.
-  if (!updaterBridge.available() || !status) return null;
+  useEffect(() => {
+    if (updateStatus?.phase !== 'checking' && manualResult) setManualResult(null);
+  }, [updateStatus, manualResult]);
 
-  const checking = status.phase === 'checking';
+  // A browser preview has no updater; Settings then only shows the version in the About card.
+  if (!updaterBridge.available() || !updateStatus) return null;
+
+  const status = updateStatus.phase === 'checking' && manualResult ? manualResult : updateStatus;
+  const checking = manualCheckPending ||
+    (updateStatus.phase === 'checking' && !manualResult && !manualCheckError);
   const percent = Math.round(status.progress * 100);
   const latest = status.latestVersion ?? status.currentVersion;
   const notes = status.notes[lang] ?? [];
+
+  const checkNow = async () => {
+    setManualCheckPending(true);
+    setManualCheckError(false);
+    setManualResult(null);
+    const startedAt = Date.now();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        updaterBridge.check(),
+        new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('The update check timed out.')), 15_000);
+        }),
+      ]);
+      if (!result || result.phase === 'checking') {
+        throw new Error('The update check did not return a final status.');
+      }
+      setManualResult(result);
+    } catch (error) {
+      console.error('Could not finish the manual update check:', error);
+      setManualCheckError(true);
+    } finally {
+      if (timeout) clearTimeout(timeout);
+      const remaining = Math.max(0, 1200 - (Date.now() - startedAt));
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+      setManualCheckPending(false);
+    }
+  };
+
+  const downloadUpdate = () => {
+    void updaterBridge.download().catch((error: unknown) => {
+      console.error('Could not download the update:', error);
+    });
+  };
 
   const state = (() => {
     if (status.managedByStore) {
@@ -218,10 +261,40 @@ export function UpdateSection({ dict, lang, version }: { dict: Dictionary; lang:
 
     if (checking) {
       return (
-        <p role="status" className="flex items-center gap-2 text-sm text-ink-2">
-          <RefreshCw size={15} className="animate-spin" aria-hidden="true" />
-          {s.checkingBtn}
-        </p>
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          className="zv-well flex items-center gap-3 p-4"
+        >
+          <span className="zv-tile shrink-0" data-tone="accent">
+            <RefreshCw size={18} className="animate-spin" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-ink">{s.checkingBtn}</p>
+            <div className="zv-progress mt-3" data-indeterminate="true" aria-hidden="true">
+              <span />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (manualCheckError) {
+      return (
+        <div role="alert" className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="zv-tile" data-tone="warn"><TriangleAlert size={18} aria-hidden="true" /></span>
+            <div>
+              <p className="text-sm font-semibold text-ink">{s.errorTitle}</p>
+              <p className="text-[13px] leading-relaxed text-ink-3">{s.errorGeneric}</p>
+            </div>
+          </div>
+          <button type="button" className="zv-btn zv-sm" onClick={() => void checkNow()}>
+            <RefreshCw size={15} aria-hidden="true" />
+            {s.retryBtn}
+          </button>
+        </div>
       );
     }
 
@@ -328,7 +401,7 @@ export function UpdateSection({ dict, lang, version }: { dict: Dictionary; lang:
             <button
               type="button"
               className="zv-btn-primary"
-              onClick={() => void updaterBridge.download()}
+              onClick={downloadUpdate}
             >
               <CloudDownload size={16} aria-hidden="true" />
               {s.bannerAction}
@@ -359,9 +432,9 @@ export function UpdateSection({ dict, lang, version }: { dict: Dictionary; lang:
 
     if (status.phase === 'upToDate') {
       return (
-        <div className="flex items-start gap-3">
-          <span className="zv-tile" data-tone="ok"><CircleCheck size={18} aria-hidden="true" /></span>
-          <div>
+        <div role="status" aria-live="polite" className="zv-well flex items-start gap-3 p-4">
+          <span className="zv-tile shrink-0" data-tone="ok"><CircleCheck size={19} aria-hidden="true" /></span>
+          <div className="min-w-0">
             <p className="text-sm font-semibold text-ink">{s.upToDateTitle}</p>
             <p className="text-[13px] leading-relaxed text-ink-3">{s.upToDateDesc}</p>
             <p className="mt-1 font-mono text-xs text-ink-3">
@@ -385,7 +458,7 @@ export function UpdateSection({ dict, lang, version }: { dict: Dictionary; lang:
               )}
             </div>
           </div>
-          <button type="button" className="zv-btn zv-sm" onClick={() => void updaterBridge.check()}>
+          <button type="button" className="zv-btn zv-sm" onClick={() => void checkNow()}>
             <RefreshCw size={15} aria-hidden="true" />
             {s.retryBtn}
           </button>
@@ -396,7 +469,7 @@ export function UpdateSection({ dict, lang, version }: { dict: Dictionary; lang:
     return (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-3">{s.neverChecked}</p>
-        <button type="button" className="zv-btn zv-sm" onClick={() => void updaterBridge.check()}>
+        <button type="button" className="zv-btn zv-sm" onClick={() => void checkNow()}>
           <RefreshCw size={15} aria-hidden="true" />
           {s.checkBtn}
         </button>
@@ -415,7 +488,7 @@ export function UpdateSection({ dict, lang, version }: { dict: Dictionary; lang:
           </div>
         </div>
         {status.phase === 'upToDate' && (
-          <button type="button" className="zv-btn zv-sm" onClick={() => void updaterBridge.check()}>
+          <button type="button" className="zv-btn zv-sm" disabled={checking} onClick={() => void checkNow()}>
             <RefreshCw size={15} aria-hidden="true" />
             {s.checkBtn}
           </button>

@@ -6,6 +6,9 @@ const path = require('node:path');
 
 const displayName = 'ZamuVault';
 app.setName(displayName);
+function isHolidaySeason(date = new Date()) {
+  return date.getMonth() === 11 || (date.getMonth() === 0 && date.getDate() <= 6);
+}
 const appData = app.getPath('appData');
 // Development only (never in the installed app): a separate data folder, so a test run does not
 // touch the settings, history or running shift of the installed ZamuVault.
@@ -26,6 +29,9 @@ const desktopActions = new Set(['start-shift', 'open-review', 'open-reports', 'l
 // interface has registered its listener (and until the window is shown again).
 let rendererReady = false;
 let pendingActions = [];
+let appContentReady = false;
+let windowReadyToShow = false;
+let windowShowPending = false;
 // Microsoft Store installs are updated by Windows, so the in-app downloader stays off there.
 // The Product ID is the ZamuDesk product in Partner Center (the store listing is named ZamuVault).
 const storeManaged = process.windowsStore === true;
@@ -39,10 +45,35 @@ const justUpdated = process.argv.includes('--updated');
 
 function showWindow() {
   if (!window || window.isDestroyed()) return;
+  if (!appContentReady || !windowReadyToShow) {
+    windowShowPending = true;
+    return;
+  }
+  windowShowPending = false;
   window.setSkipTaskbar(false);
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
+}
+
+function getUpdateFeedUrl(defaultFeed) {
+  const environmentFeed = (process.env.ZAMUVAULT_UPDATE_FEED || '').trim();
+  if (environmentFeed) return environmentFeed;
+
+  const previewFeedPath = path.join(userData, 'update-preview-feed.txt');
+  if (!existsSync(previewFeedPath)) return defaultFeed;
+
+  try {
+    const previewFeed = readFileSync(previewFeedPath, 'utf8').trim();
+    const parsed = new URL(previewFeed);
+    if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(parsed.hostname)) {
+      throw new Error('A local preview feed must use HTTP on 127.0.0.1 or localhost.');
+    }
+    return parsed.href;
+  } catch (error) {
+    console.error('The local update preview feed is invalid:', error);
+    return '';
+  }
 }
 
 function launchUpdateInstaller() {
@@ -60,10 +91,9 @@ function launchUpdateInstaller() {
   // Keep the completed progress and processing state visible before Windows takes over.
   setTimeout(() => {
     try {
-      // /S keeps the NSIS wizard off screen, --force-run starts ZamuVault again when the silent
-      // install finishes, and --updated tells the new copy it was just updated. The installer
-      // still closes the running app gracefully through customCheckAppRunning.
-      const child = spawn(installer, ['--updated', '/S', '--force-run', '/ZamuVaultWasRunning=1'], {
+      // Keep the NSIS wizard visible so the user can inspect installation details. The finish
+      // page reopens ZamuVault because it was running before the update started.
+      const child = spawn(installer, ['--updated', '--force-run', '/ZamuVaultWasRunning=1'], {
         detached: true,
         stdio: 'ignore',
       });
@@ -218,8 +248,10 @@ async function start() {
 
   const appearanceFile = path.join(userData, 'appearance.json');
   // Large picture for notifications; the .ico holds frames drawn for 16-48 px (title bar, Alt+Tab, tray).
-  const icon = nativeImage.createFromPath(path.join(__dirname, 'packaging', 'Assets', 'ZamuVault.png'));
-  const windowIcon = nativeImage.createFromPath(path.join(__dirname, 'packaging', 'Assets', 'ZamuVault.ico'));
+  const iconName = isHolidaySeason() ? 'ZamuVault-Holiday.png' : 'ZamuVault.png';
+  const windowIconName = isHolidaySeason() ? 'ZamuVault-Holiday.ico' : 'ZamuVault.ico';
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'packaging', 'Assets', iconName));
+  const windowIcon = nativeImage.createFromPath(path.join(__dirname, 'packaging', 'Assets', windowIconName));
   appearance = readAppearance(appearanceFile);
   // Windows notifications: events seconds apart become one toast (see src/server/toasts.ts).
   toasts = createToastQueue(items => {
@@ -297,7 +329,7 @@ async function start() {
 
   updates = createUpdater({
     currentVersion: app.getVersion(),
-    feedUrl: (process.env.ZAMUVAULT_UPDATE_FEED || DEFAULT_UPDATE_FEED).trim(),
+    feedUrl: getUpdateFeedUrl(DEFAULT_UPDATE_FEED),
     downloadDirectory: path.join(app.getPath('temp'), 'ZamuVault-updates'),
     onChange: snapshot => {
       if (window && !window.isDestroyed()) {
@@ -447,6 +479,11 @@ async function start() {
     rendererReady = true;
     flushPendingActions();
   });
+  ipcMain.on('zamudesk:window:ready', event => {
+    if (!isLocalSender(event)) return;
+    appContentReady = true;
+    if (!process.argv.includes('--tray') || windowShowPending) showWindow();
+  });
 
   window = new BrowserWindow({
     width: 1280, height: 850, minWidth: 720, minHeight: 540, show: false, icon: windowIcon,
@@ -465,20 +502,8 @@ async function start() {
   });
   window.webContents.on('did-start-loading', () => { rendererReady = false; });
   window.once('ready-to-show', () => {
-    if (!process.argv.includes('--tray')) showWindow();
-  });
-  window.on('minimize', () => {
-    if (service.minimizeToTray()) {
-      window.hide();
-      window.setSkipTaskbar(true);
-    }
-  });
-  window.on('close', event => {
-    if (!quitting && service.minimizeToTray()) {
-      event.preventDefault();
-      window.hide();
-      window.setSkipTaskbar(true);
-    }
+    windowReadyToShow = true;
+    if (!process.argv.includes('--tray') || windowShowPending) showWindow();
   });
   tray = new Tray(windowIcon);
   tray.setToolTip(displayName);
@@ -515,6 +540,7 @@ else {
     else showWindow();
   });
   app.on('before-quit', () => { quitting = true; });
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   app.on('will-quit', () => { clearInterval(updateTimer); toasts.dispose(); service?.close(); tray?.destroy(); });
   app.whenReady().then(start).catch(error => {
     dialog.showErrorBox(displayName, error instanceof Error ? error.message : String(error));

@@ -6,6 +6,8 @@
 ; and for notifications, so every install or update refreshes their icon and ID.
 
 !macro customPageAfterChangeDir
+  ; This hook is expanded after app-builder disables details in common.nsh.
+  ShowInstDetails hide
   !insertmacro MUI_PAGE_COMPONENTS
 !macroend
 
@@ -26,8 +28,8 @@ Var ZV_APP_WAS_RUNNING
 !macroend
 
 !macro customCheckAppRunning
-  SetDetailsView show
   SetDetailsPrint both
+  DetailPrint "Installing ZamuVault to: $INSTDIR"
   !insertmacro IS_POWERSHELL_AVAILABLE
   ${GetProcessInfo} 0 $pid $1 $2 $3 $4
   ${if} $3 != "${APP_EXECUTABLE_FILENAME}"
@@ -97,9 +99,23 @@ SectionEnd
   SectionGetFlags ${SEC_DESKTOP_SHORTCUT} $0
   IntOp $0 $0 & ${SF_SELECTED}
   ${if} $0 == 0
-    ${if} ${FileExists} "$newDesktopLink"
-      WinShell::UninstShortcut "$newDesktopLink"
-      Delete "$newDesktopLink"
+    ${if} ${isUpdated}
+      ; Keep the existing desktop shortcut during every in-place update.
+      ${if} ${FileExists} "$newDesktopLink"
+        WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
+      ${else}
+        ${if} $oldDesktopLink != $newDesktopLink
+        ${andIf} ${FileExists} "$oldDesktopLink"
+          Rename "$oldDesktopLink" "$newDesktopLink"
+          WinShell::UninstShortcut "$oldDesktopLink"
+          WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
+        ${endIf}
+      ${endIf}
+    ${else}
+      ${if} ${FileExists} "$newDesktopLink"
+        WinShell::UninstShortcut "$newDesktopLink"
+        Delete "$newDesktopLink"
+      ${endIf}
     ${endIf}
   ${else}
     CreateShortCut "$newDesktopLink" "$INSTDIR\ZamuVault.exe" "" "$INSTDIR\ZamuVault.exe" 0

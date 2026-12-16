@@ -11,11 +11,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { version } from '../../package.json';
-import brandIcon from '../../packaging/Assets/ZamuVault.svg';
 import { formatElapsed } from '../shared/format';
 import type { Dictionary } from '../shared/i18n';
 import type { NavSection } from '../shared/types';
+import { BrandMark } from './BrandMark';
 import { UpdateCard } from './UpdateCard';
 
 interface SidebarProps {
@@ -86,14 +85,8 @@ export function Sidebar({
   return (
     <aside className="z-20 flex w-full shrink-0 flex-col border-b border-line bg-surface lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:border-b-0 lg:border-r">
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
-        <img src={brandIcon} alt="" width={38} height={38} className="brand-icon shrink-0" />
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[17px] font-bold tracking-tight text-ink">{dict.appName}</span>
-            <span className="font-mono text-[11px] text-ink-3">{version}</span>
-          </div>
-          <p className="text-xs leading-snug text-ink-3">{dict.appSubtitle}</p>
-        </div>
+        <BrandMark size={42} />
+        <span className="min-w-0 text-[17px] font-bold tracking-tight text-ink">{dict.appName}</span>
       </div>
 
       <div className="mx-4 mb-4 hidden rounded-xl border border-line bg-surface-2 p-3.5 lg:block">

@@ -1,9 +1,9 @@
-import { Bell, LoaderCircle, Maximize2, TriangleAlert, WifiOff, X } from 'lucide-react';
+import { Bell, Maximize2, TriangleAlert, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { version } from '../package.json';
-import brandIcon from '../packaging/Assets/ZamuVault.svg';
 import { ApiError, api, errorText } from './client/api';
 import { BrowserActivityPanel } from './components/BrowserActivityPanel';
+import { BrandMark } from './components/BrandMark';
 import { CleanShiftWizardModal } from './components/CleanShiftWizardModal';
 import { ConfirmDeleteModal } from './components/ConfirmDeleteModal';
 import { FileReviewTable } from './components/FileReviewTable';
@@ -18,7 +18,6 @@ import { SettingsPanel } from './components/SettingsPanel';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { UpdateBanner, UpdatedNotice } from './components/UpdateSection';
-import { UpdateOverlay } from './components/UpdateOverlay';
 import { computeAppCounts, computeShiftCounts } from './shared/format';
 import { DICTIONARIES } from './shared/i18n';
 import type {
@@ -127,6 +126,10 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [fetchState]);
+
+  useEffect(() => {
+    if (state || connectionFailed) window.zamudeskDesktop?.markWindowReady();
+  }, [state, connectionFailed]);
 
   /**
    * Runs a service action. When an owner PIN protects it, the PIN prompt opens and the same action
@@ -345,32 +348,23 @@ export default function App() {
   };
 
   if (!state) {
+    if (!connectionFailed) return null;
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
-        <div className="zv-card w-full max-w-md space-y-6 p-7">
-          <div className="flex items-center gap-4">
-            <img src={brandIcon} alt="" width={56} height={56} className="brand-icon" />
-            <div className="min-w-0">
-              <p className="text-lg font-bold tracking-tight text-ink">{dict.appName}</p>
+        <div className="zv-card w-full max-w-sm space-y-5 p-7">
+          <div className="flex items-center gap-3">
+            <BrandMark size={48} />
+            <div>
+              <p className="text-base font-bold tracking-tight text-ink">{dict.appName}</p>
               <p className="font-mono text-xs text-ink-3">{version}</p>
             </div>
           </div>
-          {connectionFailed ? (
-            <div role="status" className="space-y-3 rounded-xl border border-line bg-surface-2 p-4 text-sm text-ink-2">
-              <p className="flex items-start gap-2"><WifiOff size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />{dict.ui.waitingService}</p>
-              <button type="button" className="zv-btn zv-sm" onClick={() => void fetchState()}>
-                {dict.ui.retry}
-              </button>
-            </div>
-          ) : (
-            <div role="status" aria-live="polite" className="zv-well flex items-center gap-3 p-4">
-              <LoaderCircle size={20} className="shrink-0 animate-spin text-accent" aria-hidden="true" />
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-ink">{dict.ui.loadingTitle}</span>
-                <span className="block text-xs leading-relaxed text-ink-3">{dict.ui.loadingDesc}</span>
-              </span>
-            </div>
-          )}
+          <div role="alert" className="space-y-3 rounded-xl border border-line bg-surface-2 p-4 text-sm text-ink-2">
+            <p className="flex items-start gap-2"><WifiOff size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />{dict.ui.waitingService}</p>
+            <button type="button" className="zv-btn zv-sm" onClick={() => void fetchState()}>
+              {dict.ui.retry}
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -384,7 +378,7 @@ export default function App() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
         <div className="zv-card w-full max-w-md space-y-5 p-7 text-center">
-          <img src={brandIcon} alt="" width={58} height={58} className="brand-icon mx-auto" />
+          <BrandMark size={58} className="mx-auto" />
           <div className="space-y-1.5">
             <h1 className="text-lg font-bold text-ink">
               {dict.topBar.trayActiveTitle}
@@ -667,7 +661,6 @@ export default function App() {
         />
       )}
 
-      <UpdateOverlay dict={dict} />
 
     </div>
   );

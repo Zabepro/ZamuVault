@@ -22,12 +22,7 @@ async function runPowerShell(script: string, timeout = 10000) {
 
 export async function resolveWindowsDownloads(electronPath: string): Promise<string> {
   const homeDownloads = path.join(os.homedir(), 'Downloads');
-  const { stdout: registered = '' } = await runPowerShell(`
-[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
-$key = Get-Item -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders' -ErrorAction SilentlyContinue
-if ($key) { $key.GetValue('{374DE290-123F-4565-9164-39C4925E467B}', '') }
-`, 3000).catch(() => ({ stdout: '' }));
-  const candidates = [registered.trim(), electronPath, homeDownloads].filter(dir =>
+  const candidates = [electronPath, homeDownloads].filter(dir =>
     path.isAbsolute(dir) && path.parse(dir).root !== dir && !dir.startsWith('\\\\'));
   return candidates.find(dir => {
     try { return statSync(dir).isDirectory(); } catch { return false; }

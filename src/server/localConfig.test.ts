@@ -13,7 +13,7 @@ test('settings and the running shift are read also when saved with a byte order 
     await fs.writeFile(configFile, '﻿' + JSON.stringify({ browserAutoDetect: true, hideFromTaskbarOnMinimize: false }));
     const config = readConfig(configFile);
     assert.equal(config.browserAutoDetect, true);
-    assert.equal(config.hideFromTaskbarOnMinimize, false);
+    assert.equal('hideFromTaskbarOnMinimize' in config, false);
 
     const shiftFile = path.join(directory, 'active-shift.json');
     const shift: StoredShift = {

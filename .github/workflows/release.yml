@@ -1,13 +1,24 @@
 name: Release
 
+# Run this by hand (Actions -> Release -> Run workflow) with the tag to publish.
+# It is deliberately not triggered by pushing a tag: the tag is created when the
+# release is made, so a tag trigger would race the release that holds the assets.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
         description: Existing tag to publish (for example v1.6.1)
         required: true
+      notes_sw:
+        description: Swahili notes for the in-app update card, separated by |
+        required: false
+      notes_en:
+        description: English notes for the in-app update card, separated by |
+        required: false
+
+concurrency:
+  group: release-${{ github.event.inputs.tag }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -32,7 +43,7 @@ jobs:
       - name: Check that package.json matches the tag
         shell: pwsh
         env:
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag }}
         run: |
           $version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
           if ("v$version" -ne $env:TAG) {
@@ -52,19 +63,25 @@ jobs:
       - name: Build the update feed
         shell: pwsh
         env:
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag }}
+          NOTES_SW: ${{ inputs.notes_sw }}
+          NOTES_EN: ${{ inputs.notes_en }}
         run: |
           $base = "https://github.com/${{ github.repository }}/releases/download/$env:TAG"
+          $sw = if ($env:NOTES_SW) { $env:NOTES_SW -split '\|' } else { @('Marekebisho na maboresho.') }
+          $en = if ($env:NOTES_EN) { $env:NOTES_EN -split '\|' } else { @('Fixes and improvements.') }
           ./Publish-Update.ps1 -SkipBuild -BaseUrl $base `
-            -NotesSw @('Marekebisho na maboresho ya usalama.') `
-            -NotesEn @('Fixes and security improvements.')
+            -NotesSw ($sw | ForEach-Object { $_.Trim() } | Where-Object { $_ }) `
+            -NotesEn ($en | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
+      # The release is published as it is, because the tag normally already has a live
+      # release that installed copies read from: a draft would break /releases/latest.
       - name: Publish the release assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          name: ZamuVault ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          draft: true
+          tag_name: ${{ inputs.tag }}
+          name: ZamuVault ${{ inputs.tag }}
+          draft: false
           files: |
             updates/update.json
             updates/ZamuVault-Setup-*-x64.exe

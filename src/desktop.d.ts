@@ -41,6 +41,7 @@ declare global {
       onNotificationOpened: (listener: (item: NotificationItem) => void) => () => void;
       onAppearanceSaved: (listener: (saved: boolean) => void) => () => void;
       onAction?: (listener: (action: DesktopAction) => void) => () => void;
+      markWindowReady: () => void;
     };
   }
 }

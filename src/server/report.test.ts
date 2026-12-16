@@ -49,7 +49,7 @@ const state: ShiftSessionState = {
       filesKept: 3, filesDeleted: 1, appsReviewed: 2, browsersCleared: 1, lockCount: 0,
     },
   ],
-  background: { runAtStartup: false, hideFromTaskbarOnMinimize: true, trayModeActive: false, windowsStartupSupported: true },
+  background: { runAtStartup: false, trayModeActive: false, windowsStartupSupported: true },
   protection: { enabled: true, idleTimeoutMinutes: 5, warningSeconds: 15 },
   ownerSecurity: { pinEnabled: false },
   idle: {

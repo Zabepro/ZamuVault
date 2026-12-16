@@ -17,7 +17,6 @@ export interface LocalConfig {
   shiftHistory?: ShiftHistoryEntry[];
   browserAutoDetect?: boolean;
   protection?: ProtectionConfig;
-  hideFromTaskbarOnMinimize?: boolean;
   ownerPin?: OwnerPinRecord;
 }
 
@@ -55,7 +54,6 @@ export interface SanitizedSettings {
   shiftHistory: ShiftHistoryEntry[];
   browserAutoDetect: boolean;
   protection: ProtectionConfig;
-  hideFromTaskbarOnMinimize: boolean;
   runAtStartup: boolean;
 }
 
@@ -66,10 +64,9 @@ export function sanitizeSettingsBackup(value: unknown): SanitizedSettings | null
   }
   const s = value.settings;
   if (!isRecord(s)) return null;
-  const { watchedFolders, trustedItems, shiftHistory, browserAutoDetect, protection, hideFromTaskbarOnMinimize, runAtStartup } = s;
+  const { watchedFolders, trustedItems, shiftHistory, browserAutoDetect, protection, runAtStartup } = s;
   if (!Array.isArray(watchedFolders) || !Array.isArray(trustedItems) || !Array.isArray(shiftHistory)) return null;
-  if (typeof browserAutoDetect !== 'boolean' || typeof hideFromTaskbarOnMinimize !== 'boolean' ||
-      typeof runAtStartup !== 'boolean') return null;
+  if (typeof browserAutoDetect !== 'boolean' || typeof runAtStartup !== 'boolean') return null;
   if (!isRecord(protection) || typeof protection.enabled !== 'boolean' ||
       typeof protection.idleTimeoutMinutes !== 'number' || !Number.isFinite(protection.idleTimeoutMinutes) ||
       typeof protection.warningSeconds !== 'number' || !Number.isFinite(protection.warningSeconds)) return null;
@@ -85,7 +82,6 @@ export function sanitizeSettingsBackup(value: unknown): SanitizedSettings | null
       idleTimeoutMinutes: protection.idleTimeoutMinutes,
       warningSeconds: protection.warningSeconds,
     },
-    hideFromTaskbarOnMinimize,
     runAtStartup,
   };
 }
@@ -106,7 +102,6 @@ export function readConfig(file: string): LocalConfig {
       trustedItems: Array.isArray(value.trustedItems) ? value.trustedItems.filter(isTrusted) : undefined,
       shiftHistory: Array.isArray(value.shiftHistory) ? value.shiftHistory.filter(isShift).slice(0, 25) : undefined,
       browserAutoDetect: value.browserAutoDetect === true,
-      hideFromTaskbarOnMinimize: typeof value.hideFromTaskbarOnMinimize === 'boolean' ? value.hideFromTaskbarOnMinimize : true,
       protection: isRecord(p) && typeof p.enabled === 'boolean' && typeof p.idleTimeoutMinutes === 'number' &&
         typeof p.warningSeconds === 'number' ? {
           enabled: p.enabled, idleTimeoutMinutes: p.idleTimeoutMinutes, warningSeconds: p.warningSeconds,

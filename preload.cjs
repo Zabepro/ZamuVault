@@ -35,4 +35,5 @@ contextBridge.exposeInMainWorld('zamudeskDesktop', Object.freeze({
     ipcRenderer.send('zamudesk:action:listen');
     return () => ipcRenderer.removeListener('zamudesk:action', handler);
   },
+  markWindowReady: () => ipcRenderer.send('zamudesk:window:ready'),
 }));

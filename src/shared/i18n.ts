@@ -2,7 +2,6 @@ import type { ActionErrorCode, Language } from './types';
 
 export interface Dictionary {
   appName: string;
-  appSubtitle: string;
   languageLabel: string;
   nav: {
     overview: string;
@@ -222,7 +221,6 @@ export interface Dictionary {
     themeDark: string;
     startupTitle: string;
     runAtStartupLabel: string;
-    hideTaskbarLabel: string;
     storeReadyTitle: string;
     storeReadyDesc: string;
     trustedTitle: string;
@@ -291,19 +289,9 @@ export interface Dictionary {
     cardDesc: string;
     cardDownloadingTitle: string;
     cardSizeHint: string;
-    cardVersionAria: string;
     cardReadyTitle: string;
     cardStoreTitle: string;
     cardStoreDesc: string;
-    overlayTitle: string;
-    overlayDesc: string;
-    overlayStepDownload: string;
-    overlayStepVerify: string;
-    overlayStepInstall: string;
-    overlayStepRestart: string;
-    overlayStepDone: string;
-    overlayStepActive: string;
-    overlayStepPending: string;
     updatedToast: string;
     updatedToastDesc: string;
     dismissNotice: string;
@@ -475,7 +463,6 @@ export interface Dictionary {
     aboutDesc: string;
     systemFolder: string;
     runAtStartupHint: string;
-    trayHint: string;
     wizardFilesQuestion: string;
     wizardLockTitle: string;
     wizardCloseBrowsers: string;
@@ -485,8 +472,6 @@ export interface Dictionary {
     deleteRecycleHint: string;
     closeLabel: string;
     waitingService: string;
-    loadingTitle: string;
-    loadingDesc: string;
     retry: string;
     connectionLost: string;
     saveAppearanceFailed: string;
@@ -527,7 +512,6 @@ export interface Dictionary {
 export const DICTIONARIES: Record<Language, Dictionary> = {
   sw: {
     appName: 'ZamuVault',
-    appSubtitle: 'Faragha ya PC ya pamoja',
     languageLabel: 'Lugha',
     nav: {
       overview: 'Nyumbani',
@@ -750,7 +734,6 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       themeDark: 'Usiku (Dark)',
       startupTitle: "Kuanzisha na kuendesha nyuma",
       runAtStartupLabel: 'Washa Kiotomatiki PC Ikiwaka',
-      hideTaskbarLabel: 'Endesha Kwenye System Tray Dirisha Likifungwa',
       storeReadyTitle: 'Microsoft Store (MSIX)',
       storeReadyDesc: 'Imetayarishwa kwa usakinishaji salama wa Windows 10 na 11.',
       trustedTitle: 'Orodha ya Vinavyoaminika',
@@ -814,24 +797,14 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       bannerReady: 'Sasisho la ZamuVault liko tayari kusakinishwa',
       bannerDownloading: 'Inapakua sasisho... {percent}%',
       bannerAction: 'Sasisha sasa',
-      autoCheckNote: 'ZamuVault hukagua kila saa 6. Ukianza sasisho, itapakua, kuthibitisha na kuifungua app upya yenyewe.',
+      autoCheckNote: 'ZamuVault hukagua kila saa 6. Ukianzisha sasisho, itapakua na kuthibitisha faili, kisha kisakinishi kitaonyesha hatua za usakinishaji.',
       cardTitle: 'Sasisho jipya',
       cardDesc: 'Toleo {version} liko tayari. Bonyeza kusasisha papo hapo.',
       cardDownloadingTitle: 'Inapakua sasisho',
       cardSizeHint: '{done} kati ya {total}',
-      cardVersionAria: 'Kutoka toleo {current} hadi {latest}',
       cardReadyTitle: 'Tayari kusakinisha',
       cardStoreTitle: 'Sasisho la Store',
       cardStoreDesc: 'Windows husasisha ZamuVault yenyewe.',
-      overlayTitle: 'Inasakinisha sasisho',
-      overlayDesc: 'ZamuVault inafungwa kwa muda mfupi, kisha itafunguka yenyewe kwenye toleo {version}. Usifunge programu.',
-      overlayStepDownload: 'Kupakua',
-      overlayStepVerify: 'Kuthibitisha usalama',
-      overlayStepInstall: 'Kusakinisha faili',
-      overlayStepRestart: 'Kufungua upya',
-      overlayStepDone: 'Imekamilika',
-      overlayStepActive: 'Inaendelea',
-      overlayStepPending: 'Inasubiri',
       updatedToast: 'ZamuVault imesasishwa hadi toleo {version}',
       updatedToastDesc: 'Mipangilio, historia na zamu yako vimehifadhiwa.',
       dismissNotice: 'Ficha taarifa hii',
@@ -936,19 +909,19 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
     ui: {
       navGroupReview: "Ukaguzi wa zamu",
       navGroupManage: "Usimamizi",
-      descOverview: "Hali ya kompyuta hii na hatua za kukabidhi",
-      descFiles: "Faili zilizoongezeka kwenye folda zinazofuatiliwa wakati wa zamu",
-      descApps: "Programu na visakinishi vilivyoongezeka wakati wa zamu",
-      descBrowsers: "Hali ya Chrome na Edge na wasifu wake kwenye kompyuta hii",
-      descReports: "Muhtasari wa zamu ya sasa na zamu zilizopita",
-      descSettings: "Mwonekano, folda, kujifunga na kuanzisha programu",
+      descOverview: "Hali ya kompyuta na hatua za kukabidhi",
+      descFiles: "Faili mpya za zamu",
+      descApps: "Programu mpya za zamu",
+      descBrowsers: "Hali ya Chrome na Edge",
+      descReports: "Zamu ya sasa na zilizopita",
+      descSettings: "Mwonekano, folda na ulinzi",
       shiftNone: "Hakuna zamu",
       shiftStartHint: "Anza zamu ili kufuatilia",
       themeToLight: "Badilisha kuwa mwanga",
       themeToDark: "Badilisha kuwa giza",
       dataLocal: "Data inabaki kwenye kompyuta hii",
-      heroReadyDesc: "Kila kitu kimekaguliwa. Unaweza kumaliza zamu na kukabidhi kompyuta.",
-      heroWaitingDesc: "Kagua vilivyobaki kwenye orodha kabla ya kumaliza zamu.",
+      heroReadyDesc: "Ukaguzi umekamilika. Kompyuta iko tayari kukabidhiwa.",
+      heroWaitingDesc: "Kagua vilivyosalia kabla ya kumaliza zamu.",
       heroStarted: "Ilianza {time}",
       heroDuration: "Muda wa zamu",
       checklistTitle: "Orodha ya kukabidhi",
@@ -1003,7 +976,6 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       aboutDesc: "Data yote ya zamu inabaki kwenye kompyuta hii.",
       systemFolder: "Folda ya Windows",
       runAtStartupHint: "Ianze yenyewe ukiingia kwenye Windows.",
-      trayHint: "Kufunga dirisha kunaiacha ikifanya kazi kwenye tray.",
       wizardFilesQuestion: "Ufanye nini na faili zinazosubiri?",
       wizardLockTitle: "Baada ya kumaliza",
       wizardCloseBrowsers: "Omba Windows ifunge madirisha ya Chrome na Edge",
@@ -1013,8 +985,6 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       deleteRecycleHint: "Faili zitahamishiwa kwenye Recycle Bin na zinaweza kurejeshwa.",
       closeLabel: "Funga",
       waitingService: "Inasubiri huduma ya ZamuVault. Inajaribu kuungana tena.",
-      loadingTitle: "ZamuVault inaanza",
-      loadingDesc: "Inaunganisha na huduma salama ya kompyuta hii...",
       retry: "Jaribu tena",
       connectionLost: "Muunganisho umekatika. Taarifa zilizoonyeshwa zinaweza kuwa za awali.",
       saveAppearanceFailed: "Imeshindikana kuhifadhi mwonekano.",
@@ -1072,7 +1042,6 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
   },
   en: {
     appName: 'ZamuVault',
-    appSubtitle: 'Privacy for shared PCs',
     languageLabel: 'Language',
     nav: {
       overview: 'Home',
@@ -1295,7 +1264,6 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       themeDark: 'Dark (Night)',
       startupTitle: "Startup and background",
       runAtStartupLabel: 'Launch Automatically at Windows Startup',
-      hideTaskbarLabel: 'Keep Running in System Tray When Closed',
       storeReadyTitle: 'Microsoft Store (MSIX)',
       storeReadyDesc: 'Prepared for signed Windows 10 and 11 desktop packaging.',
       trustedTitle: 'Trusted Allowlist',
@@ -1359,24 +1327,14 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       bannerReady: 'The ZamuVault update is ready to install',
       bannerDownloading: 'Downloading update... {percent}%',
       bannerAction: 'Update now',
-      autoCheckNote: 'ZamuVault checks every 6 hours. Once you start an update, it downloads, verifies, installs and reopens automatically.',
+      autoCheckNote: 'ZamuVault checks every 6 hours. When you start an update, it downloads and verifies the files, then opens the installer with installation details.',
       cardTitle: 'New update',
       cardDesc: 'Version {version} is ready. Update right from here.',
       cardDownloadingTitle: 'Downloading update',
       cardSizeHint: '{done} of {total}',
-      cardVersionAria: 'From version {current} to {latest}',
       cardReadyTitle: 'Ready to install',
       cardStoreTitle: 'Store update',
       cardStoreDesc: 'Windows updates ZamuVault by itself.',
-      overlayTitle: 'Installing the update',
-      overlayDesc: 'ZamuVault closes for a moment, then opens by itself on version {version}. Do not close the app.',
-      overlayStepDownload: 'Download',
-      overlayStepVerify: 'Verify security',
-      overlayStepInstall: 'Install files',
-      overlayStepRestart: 'Open again',
-      overlayStepDone: 'Completed',
-      overlayStepActive: 'In progress',
-      overlayStepPending: 'Waiting',
       updatedToast: 'ZamuVault was updated to version {version}',
       updatedToastDesc: 'Your settings, history and shift were kept.',
       dismissNotice: 'Hide this notice',
@@ -1481,19 +1439,19 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
     ui: {
       navGroupReview: "Shift review",
       navGroupManage: "Manage",
-      descOverview: "Status of this computer and the steps to hand it over",
-      descFiles: "Files added to watched folders during the shift",
-      descApps: "Apps and installers added during the shift",
-      descBrowsers: "Chrome and Edge status and their profiles on this computer",
-      descReports: "Summary of the current and past shifts",
-      descSettings: "Appearance, folders, auto-lock and startup",
+      descOverview: "Computer status and handover",
+      descFiles: "New files from this shift",
+      descApps: "New apps from this shift",
+      descBrowsers: "Chrome and Edge status",
+      descReports: "Current and past shifts",
+      descSettings: "Appearance, folders and security",
       shiftNone: "No shift running",
       shiftStartHint: "Start a shift to begin tracking",
       themeToLight: "Switch to light theme",
       themeToDark: "Switch to dark theme",
       dataLocal: "Data stays on this computer",
-      heroReadyDesc: "Everything has been reviewed. You can end the shift and hand over the computer.",
-      heroWaitingDesc: "Review what is left on the checklist before you end the shift.",
+      heroReadyDesc: "Review complete. The PC is ready for handover.",
+      heroWaitingDesc: "Review the remaining items before ending the shift.",
       heroStarted: "Started {time}",
       heroDuration: "Shift time",
       checklistTitle: "Handover checklist",
@@ -1548,7 +1506,6 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       aboutDesc: "All shift data stays on this computer.",
       systemFolder: "Windows folder",
       runAtStartupHint: "Start automatically when you sign in to Windows.",
-      trayHint: "Closing the window keeps it running in the tray.",
       wizardFilesQuestion: "What should happen to the waiting files?",
       wizardLockTitle: "After ending",
       wizardCloseBrowsers: "Ask Windows to close Chrome and Edge windows",
@@ -1558,8 +1515,6 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       deleteRecycleHint: "Files move to the Recycle Bin and can be restored.",
       closeLabel: "Close",
       waitingService: "Waiting for the ZamuVault service. Reconnecting.",
-      loadingTitle: "Starting ZamuVault",
-      loadingDesc: "Connecting to this computer's secure local service...",
       retry: "Retry",
       connectionLost: "Connection interrupted. The information shown may be out of date.",
       saveAppearanceFailed: "Unable to save appearance.",

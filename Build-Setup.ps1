@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [switch]$SkipChecks
+    [switch]$SkipChecks,
+    [switch]$SeasonalBranding
 )
 
 # Builds the one ZamuVault installer and always writes it to the same place:
@@ -36,7 +37,16 @@ if (Test-Path -LiteralPath $builderOutput) {
     Remove-Item -LiteralPath $builderOutput -Recurse -Force
 }
 Invoke-Step "Package ZamuVault $version installer" {
-    npx.cmd --no-install electron-builder --win nsis --x64 --publish never
+    $builderArgs = @('--win', 'nsis', '--x64', '--publish', 'never')
+    if ($SeasonalBranding) {
+        $holidayIcon = 'packaging/Assets/ZamuVault-Holiday.ico'
+        $builderArgs += @(
+            "--config.win.icon=$holidayIcon",
+            "--config.nsis.installerIcon=$holidayIcon",
+            "--config.nsis.uninstallerIcon=$holidayIcon"
+        )
+    }
+    npx.cmd --no-install electron-builder @builderArgs
 }
 
 $built = Join-Path $builderOutput 'ZamuVault-Setup.exe'

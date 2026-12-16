@@ -162,6 +162,8 @@ class ShiftManager {
   private appsInFlight: Promise<void> | null = null;
   private browsersInFlight: Promise<void> | null = null;
   private browserGeneration = 0;
+  private baselineGeneration = 0;
+  private baselineReady = true;
   private baselineFiles = new Map<string, string>();
   private baselineAppKeys = new Set<string>();
 
@@ -240,7 +242,6 @@ class ShiftManager {
     };
     this.background = {
       runAtStartup: host.startupEnabled(),
-      hideFromTaskbarOnMinimize: config.hideFromTaskbarOnMinimize ?? true,
       trayModeActive: host.launchedInTray,
       windowsStartupSupported: true,
     };
@@ -248,7 +249,6 @@ class ShiftManager {
     const stored = readActiveShift(this.shiftFile);
     // A shift file that cannot be read is left in place for inspection; the next shift replaces it.
     if (stored) this.resumeShift(stored);
-    else this.captureBaseline();
     this.refreshWatchers();
 
     this.scanTimer = setInterval(() => {
@@ -344,12 +344,17 @@ class ShiftManager {
       this.browserBaselineReady = true;
     }
     this.clearedBrowserSessionIds = new Set(stored.clearedBrowserSessionIds);
-    this.captureBaseline(Date.parse(stored.startedAt));
+    const baselineGeneration = ++this.baselineGeneration;
+    this.baselineReady = false;
+    void this.captureBaselineAsync(Date.parse(stored.startedAt), baselineGeneration).then(baseline => {
+      if (baselineGeneration !== this.baselineGeneration) return;
+      this.baselineFiles = baseline;
+      this.baselineReady = true;
+    }).catch(error => {
+      if (baselineGeneration !== this.baselineGeneration) return;
+      console.error('Could not restore the running shift file baseline:', error);
+    });
     this.savedShift = JSON.stringify(this.storedShift());
-  }
-
-  public minimizeToTray(): boolean {
-    return this.background.hideFromTaskbarOnMinimize;
   }
 
   private saveConfig(): void {
@@ -359,7 +364,6 @@ class ShiftManager {
       shiftHistory: this.shiftHistory,
       browserAutoDetect: this.browserAutoDetect,
       protection: this.protection,
-      hideFromTaskbarOnMinimize: this.background.hideFromTaskbarOnMinimize,
       ...(this.ownerPin ? { ownerPin: this.ownerPin } : {}),
     });
   }
@@ -422,7 +426,6 @@ class ShiftManager {
         shiftHistory: this.shiftHistory.map((entry) => ({ ...entry })),
         browserAutoDetect: this.browserAutoDetect,
         protection: { ...this.protection },
-        hideFromTaskbarOnMinimize: this.background.hideFromTaskbarOnMinimize,
         runAtStartup: this.background.runAtStartup,
       },
     };
@@ -459,7 +462,6 @@ class ShiftManager {
       idleTimeoutMinutes: validateTimeoutMinutes(settings.protection.idleTimeoutMinutes),
       warningSeconds: validateWarningSeconds(settings.protection.warningSeconds),
     };
-    this.background.hideFromTaskbarOnMinimize = settings.hideFromTaskbarOnMinimize;
     if (settings.runAtStartup !== this.background.runAtStartup) {
       this.host.applyStartup(settings.runAtStartup);
       this.background.runAtStartup = this.host.startupEnabled();
@@ -550,11 +552,53 @@ class ShiftManager {
 
   /** Records the files already present. With `since`, files created or changed after that time are left out. */
   private captureBaseline(since?: number): void {
+    this.baselineGeneration += 1;
+    this.baselineReady = true;
     this.baselineFiles.clear();
     for (const folder of this.watchedFolders) {
       folder.exists = fs.existsSync(folder.path);
       if (folder.enabled && folder.exists) this.captureFolderBaseline(folder, since);
     }
+  }
+
+  private async captureBaselineAsync(since: number, generation: number): Promise<Map<string, string>> {
+    const baseline = new Map<string, string>();
+    for (const folder of this.watchedFolders) {
+      if (generation !== this.baselineGeneration) return baseline;
+      folder.exists = fs.existsSync(folder.path);
+      if (!folder.enabled || !folder.exists) continue;
+      const root = watchedRoot(folder.path);
+      if (!root) continue;
+
+      const pending = [root];
+      while (pending.length > 0) {
+        if (generation !== this.baselineGeneration) return baseline;
+        const current = pending.pop()!;
+        let entries: fs.Dirent[];
+        try {
+          entries = await fs.promises.readdir(current, { withFileTypes: true });
+        } catch {
+          continue;
+        }
+        for (const entry of entries) {
+          if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+          const filename = path.join(current, entry.name);
+          if (entry.isDirectory()) {
+            pending.push(filename);
+            continue;
+          }
+          if (!entry.isFile()) continue;
+          try {
+            const stats = await fs.promises.lstat(filename);
+            if (stats.birthtimeMs >= since || stats.mtimeMs >= since) continue;
+            if (stats.isFile()) baseline.set(filename, fileFingerprint(stats));
+          } catch {
+            // A disappearing file is absent from the baseline.
+          }
+        }
+      }
+    }
+    return baseline;
   }
 
   private captureFolderBaseline(folder: WatchedFolder, since?: number): void {
@@ -605,7 +649,7 @@ class ShiftManager {
   }
 
   public scanEnabledFolders(): void {
-    if (!this.active) return;
+    if (!this.active || !this.baselineReady) return;
 
     for (const folder of this.watchedFolders) {
       folder.exists = fs.existsSync(folder.path);
@@ -903,6 +947,8 @@ class ShiftManager {
       this.recordShiftSummary(endedAt);
     }
     this.active = false;
+    this.baselineGeneration += 1;
+    this.baselineReady = true;
     this.endedAt = endedAt;
     this.filesMap.clear();
     this.appsMap.clear();
@@ -1140,14 +1186,11 @@ class ShiftManager {
   }
 
   public async updateBackgroundConfig(
-    partial: Partial<Pick<BackgroundModeConfig, 'runAtStartup' | 'hideFromTaskbarOnMinimize' | 'trayModeActive'>>
+    partial: Partial<Pick<BackgroundModeConfig, 'runAtStartup' | 'trayModeActive'>>
   ): Promise<void> {
     if (typeof partial.runAtStartup === 'boolean' && partial.runAtStartup !== this.background.runAtStartup) {
       this.host.applyStartup(partial.runAtStartup);
       this.background.runAtStartup = this.host.startupEnabled();
-    }
-    if (typeof partial.hideFromTaskbarOnMinimize === 'boolean') {
-      this.background.hideFromTaskbarOnMinimize = partial.hideFromTaskbarOnMinimize;
     }
     this.saveConfig();
   }
@@ -1645,7 +1688,6 @@ export async function startServer(host: DesktopHost) {
   return {
     url: `http://127.0.0.1:${address.port}`,
     setWindowsLocked: (locked: boolean) => manager.setWindowsLocked(locked),
-    minimizeToTray: () => manager.minimizeToTray(),
     resumeDownloads: () => manager.toggleWatchedFolder('win-downloads', true),
     close: () => { manager.dispose(); server.close(); },
   };

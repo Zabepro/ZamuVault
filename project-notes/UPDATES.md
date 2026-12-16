@@ -109,12 +109,21 @@ notepad package.json
 gh release create v1.6.1 `
   "updates\ZamuVault-Setup-1.6.1-x64.exe" `
   "updates\update.json" `
-  --title "ZamuVault 1.6.1" --notes "See update.json"
+  --title "ZamuVault 1.6.1" --notes-file "project-notes\release-notes-1.6.1.md"
 
 # Or, without gh: create the release at
 #   https://github.com/Zabepro/ZamuVault/releases/new
 # and attach both files.
 ```
+
+The release needs **both** files, and the `sha256` in `update.json` must describe the setup that
+is actually attached: the app downloads the file and refuses it unless the checksum matches. If you
+rebuild the setup after writing the feed, run `Publish-Update.ps1` again before uploading.
+
+Creating the release also creates the tag. The optional GitHub Actions workflow in
+`.github/workflows/release.yml` is **manual** (`Actions → Release → Run workflow` with the tag and the
+notes) on purpose: a tag trigger would build and upload a second, differently hashed setup into the
+same release, and the feed and the asset would no longer match.
 
 Then open ZamuVault → **Settings → App updates → Check for updates**. The left card appears within a
 second, or by itself within 7 seconds of the next launch.
@@ -128,15 +137,17 @@ plain UTF-8.
 .\project-notes\update-demo.ps1
 ```
 
-The script builds nothing. It copies `setup\ZamuVault-Setup.exe` to a temporary folder, writes a demo
-`update.json` that announces a version above the installed one, serves the folder from `127.0.0.1`, and
-starts the installed ZamuVault with `ZAMUVAULT_UPDATE_FEED` pointing at that local feed. The left card,
-the release notes, the in-place download progress, the processing screen and the automatic restart
-behave as they will after publishing.
+Run `.\project-notes\update-demo.ps1` after a code change. It stops the previous local preview server,
+increments the local `-preview.N` version, runs checks, builds the setup (including the seasonal icon
+during December and January 1–6), writes a local `update.json`, serves it from `127.0.0.1`, and starts
+the installed ZamuVault with `ZAMUVAULT_UPDATE_FEED` pointing at that feed. Nothing is published or
+installed automatically. Press **Update now** to test download, verification, installation and restart
+on this PC. The script also writes `%APPDATA%\ZamuVault\update-preview-feed.txt`, so the installed app
+continues using the local preview channel when opened from its normal shortcut. Remove that one file
+to return this PC to the public GitHub update feed.
 
-The demo setup is the same build, so after the restart ZamuVault reports the version that is actually
-installed. That is expected: only the published release contains the higher version number. Close the
-demo window or press Enter in the script to stop the server.
+After the preview is installed, the app reports its actual version and the same local feed reports it
+as up to date. Close the demo window or press Enter in the script to stop the server.
 
 In a non-interactive terminal, use `.\project-notes\update-demo.ps1 -LeaveServerRunning`. The script
 prints the server PID; stop that specific process with `Stop-Process -Id <PID>` after the preview.

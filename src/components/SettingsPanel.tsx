@@ -586,18 +586,6 @@ export function SettingsPanel({
                   />
                 }
               />
-              <SettingRow
-                title={s.hideTaskbarLabel}
-                hint={t.trayHint}
-                control={
-                  <Switch
-                    checked={background.hideFromTaskbarOnMinimize}
-                    label={s.hideTaskbarLabel}
-                    disabled={busy}
-                    onChange={(hideFromTaskbarOnMinimize) => onUpdateBackground({ hideFromTaskbarOnMinimize })}
-                  />
-                }
-              />
             </div>
           </SettingsSection>
 

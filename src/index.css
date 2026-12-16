@@ -133,6 +133,55 @@
   object-fit: contain;
 }
 
+.zv-seasonal-accent {
+  background: linear-gradient(90deg, #bd5149 0%, #d5bd79 52%, #47866c 100%);
+}
+
+.zv-holiday-snow {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.zv-holiday-snowflake {
+  position: absolute;
+  opacity: 0;
+  animation: zv-holiday-fall 13s linear infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes zv-holiday-fall {
+  0% { transform: translate3d(0, -18px, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.78; }
+  86% { opacity: 0.58; }
+  100% { transform: translate3d(12px, 360px, 0) rotate(180deg); opacity: 0; }
+}
+
+.zv-progress[data-indeterminate] > span {
+  width: 38%;
+  animation: zv-progress-indeterminate 1.35s ease-in-out infinite;
+}
+
+@keyframes zv-progress-indeterminate {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(280%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zv-holiday-snowflake {
+    animation: none;
+    opacity: 0.62;
+    transform: none;
+  }
+
+  .zv-progress[data-indeterminate] > span {
+    width: 100%;
+    animation: none;
+  }
+}
+
 /* ── Surfaces ── */
 .zv-card {
   background: var(--zv-surface);
