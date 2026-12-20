@@ -1,4 +1,4 @@
-import { ArrowUpCircle, ChevronRight, CircleCheck, LoaderCircle, RefreshCw, Sparkles, Store, TriangleAlert } from 'lucide-react';
+import { ChevronRight, CloudDownload, CircleCheck, LoaderCircle, RefreshCw, Sparkles, Store, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { updateIsActive, updaterBridge, useUpdateStatus } from '../client/updates';
 import type { Dictionary } from '../shared/i18n';
@@ -41,11 +41,11 @@ export function UpdateSection({
     if (checking) return { icon: LoaderCircle, tone: 'accent', title: s.checkingBtn, desc: s.autoCheckNote, spin: true };
     if (active) {
       const title = status?.phase === 'available'
-        ? (status.latestVersion ? fill(s.availableTitle, { version: status.latestVersion }) : s.availableTitleGeneric)
+        ? s.availableTitleGeneric
         : status?.phase === 'restarting'
           ? s.restartingTitle
           : status?.phase === 'installing' ? s.installingTitle : s.downloadingTitle;
-      return { icon: ArrowUpCircle, tone: 'accent', title, desc: s.availableDesc };
+      return { icon: CloudDownload, tone: 'accent', title, desc: s.availableDesc };
     }
     if (status?.phase === 'error') {
       return { icon: TriangleAlert, tone: 'danger', title: s.errorTitle, desc: updateErrorText(status, dict) };
@@ -60,7 +60,7 @@ export function UpdateSection({
   return (
     <section id="settings-updates" aria-labelledby="settings-updates-title" className="zv-card scroll-mt-24 p-5 sm:p-6">
       <header className="flex min-w-0 items-start gap-3">
-        <span className="zv-tile" data-tone="accent"><ArrowUpCircle size={19} strokeWidth={1.8} aria-hidden="true" /></span>
+        <span className="zv-tile" data-tone="accent"><CloudDownload size={19} strokeWidth={1.8} aria-hidden="true" /></span>
         <div className="min-w-0 space-y-0.5">
           <h2 id="settings-updates-title" className="text-[15px] font-semibold leading-snug text-ink">{s.title}</h2>
           <p className="text-sm leading-relaxed text-ink-3">{s.description}</p>

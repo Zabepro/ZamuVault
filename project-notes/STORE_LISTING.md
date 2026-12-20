@@ -84,6 +84,20 @@ Version in `package.json` must be higher than the version already published (the
 
 ### What's new in this version (Partner Center field)
 
+2.0.1 — Kiswahili:
+
+> Msaidizi wa ZamuVault: bonyeza Msaada (au F1) na uulize lolote kuhusu ZamuVault, kwa Kiswahili au
+> Kiingereza. Majibu yanatoka ndani ya kompyuta, bila mtandao. Kitufe kipya cha Sasisha juu kulia,
+> chenye alama ya wingu; sasisho linaonyesha hatua na asilimia, kisha ZamuVault inajifungua upya.
+
+2.0.1 — English:
+
+> ZamuVault Assistant: press Help (or F1) and ask anything about ZamuVault, in Swahili or English.
+> Answers come from the computer itself, with no internet. A new Update button with a cloud icon at
+> the top right; updating shows the steps and a percentage, then ZamuVault reopens by itself.
+
+2.0.0:
+
 Kiswahili:
 
 > Toleo la Krismasi. Sasisho sasa linafanyika ndani ya ZamuVault na app inajifungua upya yenyewe.

@@ -15,7 +15,6 @@ import { formatElapsed } from '../shared/format';
 import type { Dictionary } from '../shared/i18n';
 import type { NavSection } from '../shared/types';
 import { BrandMark } from './BrandMark';
-import { UpdateButton } from './UpdateButton';
 
 interface SidebarProps {
   dict: Dictionary;
@@ -28,7 +27,6 @@ interface SidebarProps {
   shiftStartedAt: string | null;
   onStartShift: () => void;
   onEndShift: () => void;
-  onOpenUpdates: () => void;
   busy: boolean;
 }
 
@@ -51,7 +49,6 @@ export function Sidebar({
   shiftStartedAt,
   onStartShift,
   onEndShift,
-  onOpenUpdates,
   busy,
 }: SidebarProps) {
   const [now, setNow] = useState(Date.now);
@@ -87,7 +84,6 @@ export function Sidebar({
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
         <BrandMark size={42} />
         <span className="min-w-0 flex-1 truncate text-[17px] font-bold tracking-tight text-ink">{dict.appName}</span>
-        <UpdateButton dict={dict} onOpen={onOpenUpdates} className="lg:hidden" />
       </div>
 
       <div className="mx-4 mb-4 hidden rounded-xl border border-line bg-surface-2 p-3.5 lg:block">
@@ -157,7 +153,6 @@ export function Sidebar({
           <ShieldCheck size={14} aria-hidden="true" className="shrink-0 text-ok" />
           <span className="truncate">{dict.ui.dataLocal}</span>
         </p>
-        <UpdateButton dict={dict} onOpen={onOpenUpdates} />
       </div>
     </aside>
   );

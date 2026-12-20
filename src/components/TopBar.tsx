@@ -2,6 +2,7 @@ import { Bell, ClipboardCheck, Lock, Moon, Play, Sun } from 'lucide-react';
 import type { Dictionary } from '../shared/i18n';
 import { isHolidaySeason } from '../shared/seasonal';
 import type { Language } from '../shared/types';
+import { UpdateButton } from './UpdateButton';
 
 interface TopBarProps {
   dict: Dictionary;
@@ -18,6 +19,7 @@ interface TopBarProps {
   onStartShift: () => void;
   onOpenCleanWizard: () => void;
   onLockNow: () => void;
+  onOpenUpdates: () => void;
   busy: boolean;
 }
 
@@ -36,6 +38,7 @@ export function TopBar({
   onStartShift,
   onOpenCleanWizard,
   onLockNow,
+  onOpenUpdates,
   busy,
 }: TopBarProps) {
   const themeLabel = resolvedTheme === 'dark' ? dict.ui.themeToLight : dict.ui.themeToDark;
@@ -49,6 +52,8 @@ export function TopBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <UpdateButton dict={dict} onOpen={onOpenUpdates} />
+
         <div className="zv-seg" role="group" aria-label={dict.languageLabel}>
           {(['sw', 'en'] as const).map((code) => (
             <button

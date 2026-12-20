@@ -19,6 +19,8 @@ import { SetupWizard } from './components/SetupWizard';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { UpdateDrawer } from './components/UpdateDrawer';
+import { AssistantPanel } from './components/AssistantPanel';
+import type { AssistantAction, AssistantContext } from './shared/assistant/knowledge';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { computeAppCounts, computeShiftCounts } from './shared/format';
 import { DICTIONARIES } from './shared/i18n';
@@ -50,6 +52,7 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [trayOverviewDismissed, setTrayOverviewDismissed] = useState(false);
   const [reviewTarget, setReviewTarget] = useState<string>();
   const [connectionFailed, setConnectionFailed] = useState(false);
@@ -309,6 +312,58 @@ export default function App() {
     setUpdatesOpen(true);
   }, []);
 
+  // F1 opens and closes the ZamuVault Assistant, as Help does in other Windows apps.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'F1') return;
+      event.preventDefault();
+      setAssistantOpen((current) => !current);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const assistantContext = useMemo<AssistantContext>(() => ({
+    shiftActive: Boolean(state?.active),
+    startedAt: state?.startedAt ?? null,
+    pendingFiles: fileCounts.pending,
+    pendingApps: appCounts.pending,
+    openBrowsers: state
+      ? [state.browsers.chrome.running ? 'Chrome' : null, state.browsers.edge.running ? 'Edge' : null].filter((name): name is string => name !== null)
+      : [],
+    watchedFolders: state ? state.watchedFolders.filter((folder) => folder.enabled && folder.exists).length : 0,
+    autoLockEnabled: Boolean(state?.protection.enabled),
+    autoLockMinutes: state?.protection.idleTimeoutMinutes ?? 0,
+    pinEnabled: Boolean(state?.ownerSecurity.pinEnabled),
+    runAtStartup: Boolean(state?.background.runAtStartup),
+    version,
+    updateAvailable: updateStatus?.phase === 'available',
+    completedShifts: state?.shiftHistory.length ?? 0,
+  }), [state, fileCounts.pending, appCounts.pending, updateStatus?.phase]);
+
+  // The Assistant only opens places; the owner still makes every change.
+  const handleAssistantAction = useCallback((action: AssistantAction) => {
+    setAssistantOpen(false);
+    if (action.kind === 'updates') {
+      openUpdates();
+      return;
+    }
+    if (action.kind === 'endShift') {
+      if (state?.active) setWizardOpen(true);
+      else navigate('overview');
+      return;
+    }
+    navigate(action.section);
+    if (action.anchor) {
+      const anchor = action.anchor;
+      window.setTimeout(() => {
+        const target = document.getElementById(anchor);
+        if (target instanceof HTMLDetailsElement) target.open = true;
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    }
+  }, [openUpdates, state?.active]);
+
   useEffect(() => {
     if (!reviewTarget) return;
     const row = document.getElementById('review-' + reviewTarget);
@@ -471,7 +526,6 @@ export default function App() {
         shiftStartedAt={state.startedAt}
         onStartShift={() => void runAction(() => api.startShift())}
         onEndShift={() => setWizardOpen(true)}
-        onOpenUpdates={openUpdates}
         busy={busy}
       />
 
@@ -491,6 +545,7 @@ export default function App() {
           onStartShift={() => void runAction(() => api.startShift())}
           onOpenCleanWizard={() => setWizardOpen(true)}
           onLockNow={() => void runAction(() => api.lockNow())}
+          onOpenUpdates={openUpdates}
           busy={busy}
         />
 
@@ -626,6 +681,15 @@ export default function App() {
       </div>
 
       <UpdateDrawer dict={dict} lang={lang} open={updatesOpen} onClose={() => setUpdatesOpen(false)} />
+
+      <AssistantPanel
+        dict={dict}
+        lang={lang}
+        open={assistantOpen}
+        context={assistantContext}
+        onOpenChange={setAssistantOpen}
+        onAction={handleAssistantAction}
+      />
 
       {updatedNote && !updatesOpen && (
         <WhatsNewModal dict={dict} lang={lang} note={updatedNote} onClose={() => void updaterBridge.markSeen()} />

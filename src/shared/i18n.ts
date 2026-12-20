@@ -1,4 +1,5 @@
 import type { ActionErrorCode, Language } from './types';
+import type { AssistantTopic } from './assistant/knowledge';
 
 export interface Dictionary {
   appName: string;
@@ -251,6 +252,8 @@ export interface Dictionary {
     neverChecked: string;
     availableTitle: string;
     availableTitleGeneric: string;
+    availableHeroTitle: string;
+    versionLine: string;
     availableDesc: string;
     newBadge: string;
     updateBtn: string;
@@ -273,12 +276,30 @@ export interface Dictionary {
     notSupportedDesc: string;
     iconLabel: string;
     iconProgress: string;
+    pillLabel: string;
+    pillRestarting: string;
     drawerTitle: string;
     whatsNewTitle: string;
     whatsNewSubtitle: string;
     whatsNewBtn: string;
     whatsNewLink: string;
     autoCheckNote: string;
+  };
+  assistant: {
+    title: string;
+    subtitle: string;
+    launcherLabel: string;
+    launcherShort: string;
+    welcomeTitle: string;
+    welcomeDesc: string;
+    placeholder: string;
+    send: string;
+    newChat: string;
+    typing: string;
+    relatedTitle: string;
+    tryTheseTitle: string;
+    footnote: string;
+    topics: Record<AssistantTopic, string>;
   };
   wizard: {
     title: string;
@@ -778,7 +799,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       checkedAt: 'Ilikaguliwa {time}',
       neverChecked: 'Bado haijakaguliwa',
       availableTitle: 'ZamuVault {version} iko tayari',
-      availableTitleGeneric: 'Toleo jipya la ZamuVault liko tayari',
+      availableTitleGeneric: 'Sasisho jipya liko tayari',
+      availableHeroTitle: 'ZamuVault imeboreshwa',
+      versionLine: 'ZamuVault {version}',
       availableDesc: 'Sasisha sasa bila kupoteza mipangilio, historia wala zamu inayoendelea.',
       newBadge: 'Mpya',
       updateBtn: 'Sasisha sasa',
@@ -791,7 +814,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       restartingTitle: 'Sasisho limekamilika',
       restartingDesc: 'ZamuVault inajifunga na kujifungua upya kwenye toleo jipya.',
       safeNote: 'Sasisho linatoka Microsoft Store na limesainiwa na Microsoft.',
-      shiftNote: 'Zamu inayoendelea imehifadhiwa na itaendelea baada ya sasisho.',
+      shiftNote: 'Kama kuna zamu inayoendelea, itahifadhiwa na kuendelea baada ya sasisho.',
       canceledMsg: 'Sasisho limesitishwa. Unaweza kusasisha wakati wowote.',
       errorTitle: 'Sasisho halijakamilika',
       errorOffline: 'Hakuna muunganisho wa intaneti. Unganisha kisha ujaribu tena.',
@@ -801,12 +824,43 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       notSupportedDesc: 'Sasisho la ndani linapatikana kwenye ZamuVault iliyopakuliwa kutoka Microsoft Store.',
       iconLabel: 'Sasisho jipya linapatikana',
       iconProgress: 'Inasasisha, {percent}%',
+      pillLabel: 'Sasisha',
+      pillRestarting: 'Inafunguka upya',
       drawerTitle: 'Sasisho la ZamuVault',
       whatsNewTitle: 'Karibu ZamuVault {version}',
       whatsNewSubtitle: 'Haya ndiyo mapya katika toleo hili.',
       whatsNewBtn: 'Endelea',
       whatsNewLink: 'Kipya katika toleo hili',
       autoCheckNote: 'ZamuVault hukagua sasisho yenyewe kila saa 6. Hakuna kinachosakinishwa bila ruhusa yako.',
+    },
+    assistant: {
+      title: 'Msaidizi wa ZamuVault',
+      subtitle: 'Anafanya kazi ndani ya kompyuta hii',
+      launcherLabel: 'Msaidizi wa ZamuVault (F1)',
+      launcherShort: 'Msaada',
+      welcomeTitle: 'Habari! Nikusaidie nini leo?',
+      welcomeDesc: 'Niulize chochote kuhusu ZamuVault, kwa Kiswahili au Kiingereza.',
+      placeholder: 'Uliza kuhusu ZamuVault...',
+      send: 'Tuma',
+      newChat: 'Mazungumzo mapya',
+      typing: 'Msaidizi anaandika',
+      relatedTitle: 'Maswali yanayohusiana',
+      tryTheseTitle: 'Jaribu kuuliza',
+      footnote: 'Majibu yanatoka ndani ya ZamuVault. Hakuna kinachotumwa mtandaoni.',
+      topics: {
+        general: 'Jumla',
+        shift: 'Zamu',
+        files: 'Faili',
+        apps: 'Programu',
+        browsers: 'Vivinjari',
+        lock: 'Kujifunga',
+        pin: 'Usalama na PIN',
+        reports: 'Ripoti',
+        updates: 'Sasisho',
+        startup: 'Kuanzisha',
+        privacy: 'Faragha na data',
+        settings: 'Mipangilio',
+      },
     },
     wizard: {
       title: 'Maliza Zamu',
@@ -1331,7 +1385,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       checkedAt: 'Checked {time}',
       neverChecked: 'Not checked yet',
       availableTitle: 'ZamuVault {version} is ready',
-      availableTitleGeneric: 'A new version of ZamuVault is ready',
+      availableTitleGeneric: 'A new update is ready',
+      availableHeroTitle: 'ZamuVault has been improved',
+      versionLine: 'ZamuVault {version}',
       availableDesc: 'Update now without losing settings, history or a running shift.',
       newBadge: 'New',
       updateBtn: 'Update now',
@@ -1344,7 +1400,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       restartingTitle: 'Update complete',
       restartingDesc: 'ZamuVault is closing and reopening on the new version.',
       safeNote: 'The update comes from Microsoft Store and is signed by Microsoft.',
-      shiftNote: 'A running shift is saved and continues after the update.',
+      shiftNote: 'If a shift is running, it is saved and continues after the update.',
       canceledMsg: 'The update was paused. You can update at any time.',
       errorTitle: 'The update did not finish',
       errorOffline: 'There is no internet connection. Connect and try again.',
@@ -1354,12 +1410,43 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       notSupportedDesc: 'In-app updates are available in the ZamuVault downloaded from Microsoft Store.',
       iconLabel: 'A new update is available',
       iconProgress: 'Updating, {percent}%',
+      pillLabel: 'Update',
+      pillRestarting: 'Restarting',
       drawerTitle: 'ZamuVault update',
       whatsNewTitle: 'Welcome to ZamuVault {version}',
       whatsNewSubtitle: 'Here is what is new in this version.',
       whatsNewBtn: 'Continue',
       whatsNewLink: 'What\'s new in this version',
       autoCheckNote: 'ZamuVault checks for updates every 6 hours. Nothing installs without your permission.',
+    },
+    assistant: {
+      title: 'ZamuVault Assistant',
+      subtitle: 'Works inside this computer',
+      launcherLabel: 'ZamuVault Assistant (F1)',
+      launcherShort: 'Help',
+      welcomeTitle: 'Hello! How can I help today?',
+      welcomeDesc: 'Ask me anything about ZamuVault, in English or Kiswahili.',
+      placeholder: 'Ask about ZamuVault...',
+      send: 'Send',
+      newChat: 'New conversation',
+      typing: 'The Assistant is writing',
+      relatedTitle: 'Related questions',
+      tryTheseTitle: 'Try asking',
+      footnote: 'Answers come from inside ZamuVault. Nothing is sent online.',
+      topics: {
+        general: 'General',
+        shift: 'Shifts',
+        files: 'Files',
+        apps: 'Apps',
+        browsers: 'Browsers',
+        lock: 'Auto-lock',
+        pin: 'Security and PIN',
+        reports: 'Reports',
+        updates: 'Updates',
+        startup: 'Startup',
+        privacy: 'Privacy and data',
+        settings: 'Settings',
+      },
     },
     wizard: {
       title: 'End Shift',

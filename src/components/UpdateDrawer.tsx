@@ -1,5 +1,5 @@
 import {
-  ArrowUpCircle,
+  ArrowDownToLine,
   Check,
   CircleCheck,
   CloudDownload,
@@ -122,7 +122,7 @@ export function UpdateDrawer({ dict, lang, open, onClose }: { dict: Dictionary; 
       : phase === 'restarting'
         ? s.restartingTitle
         : phase === 'available' || (phase === 'error' && latest)
-          ? (latest ? fill(s.availableTitle, { version: latest }) : s.availableTitleGeneric)
+          ? s.availableTitleGeneric
           : s.drawerTitle;
 
   const retry = () => {
@@ -156,7 +156,7 @@ export function UpdateDrawer({ dict, lang, open, onClose }: { dict: Dictionary; 
             {phase === 'restarting' ? s.restartingDesc : s.shiftNote}
           </p>
           <ol className="zv-update-steps">
-            <Step icon={CloudDownload} label={s.stepDownload} state={stepState('download')} percent={stepState('download') === 'active' ? percent : undefined} />
+            <Step icon={ArrowDownToLine} label={s.stepDownload} state={stepState('download')} percent={stepState('download') === 'active' ? percent : undefined} />
             <Step icon={PackageCheck} label={s.stepInstall} state={stepState('install')} percent={stepState('install') === 'active' ? percent : undefined} />
             <Step icon={RotateCw} label={s.stepRestart} state={stepState('restart')} />
           </ol>
@@ -167,7 +167,13 @@ export function UpdateDrawer({ dict, lang, open, onClose }: { dict: Dictionary; 
     if (phase === 'available') {
       return (
         <div className="space-y-4">
-          <p className="text-[13px] leading-relaxed text-ink-2">{s.availableDesc}</p>
+          <div className="zv-update-hero">
+            <span className="zv-update-hero-icon" aria-hidden="true"><CloudDownload size={26} strokeWidth={1.9} /></span>
+            <div className="min-w-0">
+              <p className="text-[15px] font-semibold text-ink">{s.availableHeroTitle}</p>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-ink-2">{s.availableDesc}</p>
+            </div>
+          </div>
           {status?.errorCode === 'canceled' && (
             <p className="rounded-lg bg-sunken px-3 py-2 text-[13px] text-ink-2" role="status">{s.canceledMsg}</p>
           )}
@@ -208,6 +214,7 @@ export function UpdateDrawer({ dict, lang, open, onClose }: { dict: Dictionary; 
           <p className="text-sm font-semibold text-ink">{s.upToDateTitle}</p>
           <p className="mt-0.5 text-[13px] text-ink-3">{s.upToDateDesc}</p>
         </div>
+        <p className="font-mono text-xs text-ink-2">{fill(s.versionLine, { version: status?.currentVersion ?? '' })}</p>
         <p className="text-xs text-ink-3">{checkedAtText(status, dict, lang)}</p>
       </div>
     );
@@ -219,7 +226,7 @@ export function UpdateDrawer({ dict, lang, open, onClose }: { dict: Dictionary; 
       return (
         <>
           <button type="button" className="zv-btn-primary flex-1" onClick={() => void updaterBridge.install()}>
-            <ArrowUpCircle size={16} aria-hidden="true" />
+            <CloudDownload size={16} aria-hidden="true" />
             {s.updateBtn}
           </button>
           {!status?.mandatory && (
@@ -255,7 +262,7 @@ export function UpdateDrawer({ dict, lang, open, onClose }: { dict: Dictionary; 
         className="zv-drawer"
       >
         <header className="flex items-center gap-3 border-b border-line px-5 py-4">
-          <span className="zv-tile" data-tone="accent"><ArrowUpCircle size={18} aria-hidden="true" /></span>
+          <span className="zv-tile" data-tone="accent"><CloudDownload size={18} aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
             <p className="text-xs text-ink-3">{s.drawerTitle}</p>
             <h2 id="update-drawer-title" className="truncate text-[15px] font-semibold text-ink">{title}</h2>
@@ -266,18 +273,6 @@ export function UpdateDrawer({ dict, lang, open, onClose }: { dict: Dictionary; 
         </header>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <dl className="grid grid-cols-2 gap-2.5">
-            <div className="zv-well px-3.5 py-2.5">
-              <dt className="text-[11px] text-ink-3">{s.currentLabel}</dt>
-              <dd className="font-mono text-sm font-medium text-ink">{status?.currentVersion ?? '—'}</dd>
-            </div>
-            <div className="zv-well px-3.5 py-2.5">
-              <dt className="text-[11px] text-ink-3">{latest ? s.newBadge : s.channelLabel}</dt>
-              <dd className={`truncate text-sm font-medium ${latest ? 'font-mono text-accent-ink' : 'text-ink'}`}>
-                {latest ?? s.channelValue}
-              </dd>
-            </div>
-          </dl>
           {body}
         </div>
 

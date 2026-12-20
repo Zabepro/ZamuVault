@@ -3,12 +3,13 @@
   "productName": "ZamuVault",
   "private": true,
   "author": "ZamuVault",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "type": "module",
   "scripts": {
     "start": "electron .",
     "build": "vite build && esbuild server.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/server.cjs",
     "lint": "tsc --noEmit",
+    "demo:update": "npm run build && node scripts/demo-update.cjs",
     "test": "node --disable-warning=ExperimentalWarning --import tsx --test src/server/*.test.ts src/shared/*.test.ts"
   },
   "devDependencies": {

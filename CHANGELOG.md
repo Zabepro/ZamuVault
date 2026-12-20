@@ -4,6 +4,30 @@ All notable changes to ZamuVault are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-12-20
+
+### Changed
+
+- The update button moved to the top bar, next to the notifications bell. It shows a cloud with a
+  down arrow (as in the Microsoft Store) and the word **Update**, and the download and install
+  progress as a percentage inside a ring. The update panel uses the same icon.
+- Updating no longer shows version numbers: the panel shows the steps and the progress only. The
+  new version appears once the update is done, in the What's new window and in
+  **Settings → App updates**. The update notification no longer names a version either.
+
+### Added
+
+- **ZamuVault Assistant** (Msaidizi wa ZamuVault): a help panel opened from the **Help** button at
+  the bottom right or with **F1**. It answers questions about shifts, files, apps, browsers,
+  auto-lock, the owner PIN, reports, updates, startup and privacy, in the language of the question
+  (Swahili or English). Answers use the live state of the computer (for example whether a shift is
+  running or how many files wait for review), are written out with a typing animation and offer a
+  button to the right page plus related questions. Everything runs on the computer: no question is
+  sent anywhere.
+- A rehearsal of the whole in-app update for development runs (`npm run demo:update`): the
+  button appears, the install shows its progress and the app reopens with the What's new window.
+  Nothing is downloaded and the Store package does not contain it.
+
 ## [2.0.0] - 2026-12-20
 
 The holiday edition and the first version that users receive as an in-app update.

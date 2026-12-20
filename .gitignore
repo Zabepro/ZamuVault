@@ -18,3 +18,4 @@ project-notes/screenshots/
 project-notes/PROGRESS.md
 project-notes/DESIGN_DECISIONS.md
 __pycache__/
+.demo-data/

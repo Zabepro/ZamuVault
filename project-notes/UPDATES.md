@@ -8,9 +8,11 @@ version.
 
 - ZamuVault asks the Store for updates **8 seconds after it starts and then every 6 hours**. Nothing
   is installed until the owner presses **Update now**.
-- When a newer version is published, a **small update arrow** appears at the bottom of the sidebar
-  (in the top bar on narrow screens). A Windows notification is shown once if the window is hidden.
-- The arrow opens the **update panel** on the right: installed version, new version, the release
+- When a newer version is published, an **Update** button with a cloud icon (as in the Microsoft
+  Store) appears at the top right, next to the notifications bell. A Windows notification is shown
+  once if the window is hidden. Versions 2.0.0 and earlier show the older arrow in the sidebar
+  instead: the button is drawn by the installed version.
+- The button opens the **update panel** on the right: installed version, new version, the release
   notes (when this version already knows them), **Update now** and **Later**.
 - During the update the panel shows three steps: download from the Microsoft Store, install, reopen
   ZamuVault, each with its percentage. The arrow shows the same progress as a ring, so the panel can
@@ -57,7 +59,7 @@ version and survives every update.
    (`Build-StorePackage.ps1` with the Partner Center identity).
 4. Partner Center → **Start update** → upload `release\ZamuVault-<version>-x64.msix` → fill in
    "What's new in this version" → submit.
-5. After certification (usually 1–3 working days) installed copies see the update arrow within
+5. After certification (usually 1–3 working days) installed copies see the Update button within
    6 hours, or at the next start.
 
 ## What can only be tested after publishing

@@ -291,7 +291,14 @@ async function start() {
   if (process.argv.includes('--resume-downloads')) service.resumeDownloads();
 
   // In-app updates through the Microsoft Store (store-updates.cjs).
-  const updateSupported = storeManaged && existsSync(storeHelper);
+  // Development only: ZAMUVAULT_DEMO_UPDATE=1 rehearses the whole update without the Store
+  // (update-demo.cjs, which the Store package does not contain).
+  const demoUpdate = !app.isPackaged && process.env.ZAMUVAULT_DEMO_UPDATE === '1';
+  const demo = demoUpdate ? require('./update-demo.cjs') : null;
+  const demoAfterUpdate = demoUpdate && process.argv.includes(demo.DEMO_FLAG);
+  if (demoAfterUpdate) updatedFrom = '1.6.2';
+  const helperInstalled = storeManaged && existsSync(storeHelper);
+  const updateSupported = demoUpdate || helperInstalled;
   const currentUpdate = () => ({ ...updates.getSnapshot(), supported: updateSupported, updatedFrom });
   const notifyUpdateAvailable = snapshot => {
     const key = snapshot.latestVersion || 'update';
@@ -300,9 +307,8 @@ async function start() {
     if (window && !window.isDestroyed() && window.isVisible() && window.isFocused()) return;
     updateNotified = key;
     const sw = appearance.lang === 'sw';
-    const version = snapshot.latestVersion ? ' ' + snapshot.latestVersion : '';
     const message = new Notification({
-      title: sw ? `ZamuVault${version} iko tayari` : `ZamuVault${version} is ready`,
+      title: sw ? 'Sasisho jipya la ZamuVault liko tayari' : 'A new ZamuVault update is ready',
       body: sw
         ? 'Bonyeza kusasisha. Zamu inayoendelea itaendelea baada ya sasisho.'
         : 'Click to update. A running shift continues after the update.',
@@ -316,6 +322,7 @@ async function start() {
     helperPath: storeHelper,
     currentVersion: app.getVersion(),
     supported: updateSupported,
+    ...(demoUpdate ? { spawn: demo.createDemoSpawn({ afterUpdate: demoAfterUpdate }) } : {}),
     // The Store's consent dialog needs the app window as its parent.
     getWindowHandle: () => {
       if (!window || window.isDestroyed()) return '0';
@@ -327,7 +334,17 @@ async function start() {
         window.webContents.send('zamudesk:update:status', { ...snapshot, supported: updateSupported, updatedFrom });
       }
       if (snapshot.phase === 'available') notifyUpdateAvailable(snapshot);
-      if (snapshot.phase === 'restarting') quitting = true;
+      if (snapshot.phase === 'restarting') {
+        quitting = true;
+        // The rehearsal reopens the app itself; in the Store package Windows does it.
+        if (demoUpdate) {
+          setTimeout(() => {
+            const args = process.argv.slice(1).filter(arg => arg !== demo.DEMO_FLAG);
+            app.relaunch({ args: [...args, demo.DEMO_FLAG] });
+            app.exit(0);
+          }, 1800);
+        }
+      }
     },
   });
 
@@ -421,7 +438,7 @@ async function start() {
   });
 
   // Desktop shortcut (Store install only): null means the option is not offered.
-  const storeShortcut = updateSupported ? createStoreShortcut({ helperPath: storeHelper }) : null;
+  const storeShortcut = helperInstalled ? createStoreShortcut({ helperPath: storeHelper }) : null;
   ipcMain.handle('zamudesk:shortcut:get', event => {
     if (!isLocalSender(event) || !storeShortcut) return null;
     return storeShortcut.exists();
@@ -502,7 +519,7 @@ async function start() {
   if (updateSupported) {
     // A quiet Store check a few seconds after launch, then every six hours. A newer version shows
     // the update icon (and a notification when the window is hidden); nothing installs until asked.
-    setTimeout(() => void updates.check().catch(() => {}), 8000);
+    setTimeout(() => void updates.check().catch(() => {}), demoUpdate ? 2500 : 8000);
     updateTimer = setInterval(() => void updates.check().catch(() => {}), 6 * 60 * 60 * 1000);
   }
   const initialAction = parseAction(process.argv);

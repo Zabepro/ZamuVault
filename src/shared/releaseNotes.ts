@@ -1,6 +1,6 @@
 /**
  * What is new in each public version, shown once after an update and in Settings.
- * Only public releases are listed: 2.0.0 is the first version that users receive as an update.
+ * Only public releases are listed, newest first: 2.0.0 is the first version that users receive as an update.
  */
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,25 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: '2.0.1',
+    sw: {
+      title: 'Msaidizi wa ZamuVault',
+      items: [
+        'Msaidizi mpya: bonyeza Msaada chini kulia au F1 na uulize lolote kuhusu ZamuVault. Majibu yanatoka ndani ya kompyuta hii, bila mtandao.',
+        'Kitufe kipya cha Sasisha juu kulia, chenye alama ya wingu kama ya Microsoft Store, kinaonekana sasisho jipya likitoka.',
+        'Sasisho linaonyesha hatua na asilimia tu, kisha ZamuVault inajifungua upya yenyewe na kukuonyesha mapya.',
+      ],
+    },
+    en: {
+      title: 'ZamuVault Assistant',
+      items: [
+        'A new assistant: press Help at the bottom right or F1 and ask anything about ZamuVault. Answers come from this computer, with no internet.',
+        'A new Update button at the top right, with a cloud icon like the Microsoft Store, appears when an update is out.',
+        'Updating shows only the steps and a percentage, then ZamuVault reopens by itself and shows what is new.',
+      ],
+    },
+  },
   {
     version: '2.0.0',
     sw: {
