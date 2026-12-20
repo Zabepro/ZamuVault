@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, powerMonitor, session, nativeImage, nativeTheme, Menu, Tray, Notification, dialog } = require('electron');
 const { randomBytes } = require('node:crypto');
+const { spawn } = require('node:child_process');
 const { constants, copyFileSync, existsSync, readFileSync, mkdirSync, statSync, writeFileSync, renameSync } = require('node:fs');
 const path = require('node:path');
 const { createStoreShortcut, createStoreStartup, createStoreUpdater } = require('./store-updates.cjs');
@@ -135,6 +136,32 @@ const browserExecutables = {
   edge: ['PROGRAMFILES(X86)', 'PROGRAMFILES', 'LOCALAPPDATA']
     .map(name => process.env[name] && path.join(process.env[name], 'Microsoft', 'Edge', 'Application', 'msedge.exe')),
 };
+
+// The only pages ZamuVault opens in a browser profile (src/shared/browserSignOut.ts has the same list):
+// the providers' official sign-out pages. Null opens a window of the profile.
+const browserProfilePages = new Set([
+  'https://accounts.google.com/Logout', 'https://login.live.com/logout.srf',
+]);
+
+/** Opens a sign-out page, or a window, in a browser profile that ZamuVault detected (Default, Profile 1, ...). */
+function openBrowserProfile(kind, profileFolder, url) {
+  if (!Object.hasOwn(browserExecutables, kind) || typeof profileFolder !== 'string' ||
+      !/^(Default|Profile [1-9]\d{0,2})$/.test(profileFolder) || (url !== null && !browserProfilePages.has(url))) {
+    return Promise.resolve(false);
+  }
+  const executable = browserExecutables[kind].find(candidate => candidate && existsSync(candidate));
+  if (!executable) return Promise.resolve(false);
+  const args = ['--profile-directory=' + profileFolder, ...(url ? [url] : [])];
+  return new Promise(resolve => {
+    try {
+      const child = spawn(executable, args, { detached: true, stdio: 'ignore' });
+      child.once('error', () => resolve(false));
+      child.once('spawn', () => { child.unref(); resolve(true); });
+    } catch {
+      resolve(false);
+    }
+  });
+}
 
 async function iconDataUrl(target) {
   try {
@@ -275,6 +302,7 @@ async function start() {
     idleSeconds: () => powerMonitor.getSystemIdleTime(),
     trashItem: file => shell.trashItem(file),
     openInstalledApps: () => shell.openExternal('ms-settings:appsfeatures'),
+    openBrowserProfile,
     applyStartup: enabled => {
       if (storeStartup) storeStartup.setEnabled(enabled);
       else app.setLoginItemSettings({ openAtLogin: enabled, args: startup });

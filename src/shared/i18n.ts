@@ -144,6 +144,59 @@ export interface Dictionary {
     clearSessionBtn: string;
     emptyTitle: string;
     emptyDesc: string;
+    signOutBtn: string;
+    signOutTitle: string;
+    signOutDesc: string;
+    detectedAtLabel: string;
+    syncOn: string;
+    browserOpenNow: string;
+    actionAccountTitle: string;
+    actionAccountDesc: string;
+    actionWebTitleChrome: string;
+    actionWebTitleEdge: string;
+    actionWebDescChrome: string;
+    actionWebDescEdge: string;
+    actionClearTitle: string;
+    actionClearDesc: string;
+    openBtn: string;
+    openedLabel: string;
+    guestTipTitle: string;
+    guestTipDesc: string;
+    signOutDone: string;
+    signedOutConfirmed: string;
+    closeBtn: string;
+  };
+  scan: {
+    title: string;
+    runningTitle: string;
+    runningDesc: string;
+    steps: [string, string, string];
+    stepWaiting: string;
+    stepRunning: string;
+    stepDone: string;
+    doneTitle: string;
+    doneClean: string;
+    doneFound: string;
+    finishedAt: string;
+    filesTitle: string;
+    appsTitle: string;
+    browsersTitle: string;
+    pendingCount: string;
+    newBadge: string;
+    noneNew: string;
+    foldersChecked: string;
+    foldersCheckedOne: string;
+    foldersMissing: string;
+    sessionsCount: string;
+    openBrowsers: string;
+    detectionOff: string;
+    moreItems: string;
+    reviewBtn: string;
+    doneBtn: string;
+    noShiftTitle: string;
+    noShiftDesc: string;
+    errorTitle: string;
+    retryBtn: string;
   };
   protection: {
     title: string;
@@ -299,6 +352,10 @@ export interface Dictionary {
     relatedTitle: string;
     tryTheseTitle: string;
     footnote: string;
+    /** Shown one after another while the Assistant prepares an answer. */
+    thinkingSteps: [string, string, string];
+    popularTitle: string;
+    statusOnline: string;
     topics: Record<AssistantTopic, string>;
   };
   wizard: {
@@ -692,6 +749,59 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       clearSessionBtn: "Weka kama imekaguliwa",
       emptyTitle: 'Hakuna wasifu wa kivinjari uliogunduliwa',
       emptyDesc: 'Ufuatiliaji ukiwashwa, hapa huonekana wasifu wa Chrome na Edge ambao taarifa zake zinapatikana kwenye Windows hii.',
+      signOutBtn: 'Toka',
+      signOutTitle: 'Toka kwenye wasifu huu',
+      signOutDesc: 'ZamuVault inafungua {browser} kwenye wasifu huu ili mtumiaji atoke pale pale. ZamuVault haioni manenosiri, cookies wala historia.',
+      detectedAtLabel: 'Imeonekana {time}',
+      syncOn: 'Usawazishaji umewashwa',
+      browserOpenNow: 'Kivinjari kiko wazi sasa',
+      actionAccountTitle: 'Ondoa akaunti kwenye kivinjari',
+      actionAccountDesc: 'Inafungua dirisha la wasifu huu. Bofya picha ya wasifu juu kulia, kisha chagua kutoka (Sign out).',
+      actionWebTitleChrome: 'Toka kwenye Google mtandaoni',
+      actionWebTitleEdge: 'Toka kwenye Microsoft mtandaoni',
+      actionWebDescChrome: 'Mbofyo mmoja: inatoa Gmail, YouTube na huduma zingine za Google kwenye wasifu huu.',
+      actionWebDescEdge: 'Mbofyo mmoja: inatoa Outlook, Bing na huduma zingine za Microsoft kwenye wasifu huu.',
+      actionClearTitle: 'Futa data ya kuvinjari',
+      actionClearDesc: 'Inafungua dirisha la wasifu huu. Bonyeza Ctrl + Shift + Delete, chagua "Cookies" na "Muda wote", kisha futa. Inatoa tovuti zote, kama Facebook na Instagram.',
+      openBtn: 'Fungua',
+      openedLabel: 'Imefunguliwa',
+      guestTipTitle: 'Kidokezo kwa watumiaji wa muda',
+      guestTipDesc: 'Mpe mteja dirisha la Mgeni (Chrome) au InPrivate (Edge). Akilifunga, akaunti na historia yake hufutika zenyewe.',
+      signOutDone: 'Nimemaliza, weka kama imekaguliwa',
+      signedOutConfirmed: 'Akaunti haionekani tena kwenye wasifu huu.',
+      closeBtn: 'Funga',
+    },
+    scan: {
+      title: 'Ukaguzi wa kompyuta',
+      runningTitle: 'Inakagua kompyuta',
+      runningDesc: 'Inaangalia folda, programu na vivinjari. Huchukua sekunde chache.',
+      steps: ['Folda zinazofuatiliwa', 'Programu zilizosakinishwa', 'Vivinjari na wasifu'],
+      stepWaiting: 'Inasubiri',
+      stepRunning: 'Inakagua',
+      stepDone: 'Imekamilika',
+      doneTitle: 'Ukaguzi umekamilika',
+      doneClean: 'Hakuna kipya cha kukagua. Kompyuta iko safi.',
+      doneFound: 'Kuna vitu vya kukagua. Maelezo yako hapa chini.',
+      finishedAt: 'Imekaguliwa saa {time}',
+      filesTitle: 'Faili',
+      appsTitle: 'Programu',
+      browsersTitle: 'Vivinjari',
+      pendingCount: 'Yanasubiri ukaguzi: {n}',
+      newBadge: 'Mpya',
+      noneNew: 'Hakuna kipya',
+      foldersChecked: 'Folda {n} zimekaguliwa',
+      foldersCheckedOne: 'Folda 1 imekaguliwa',
+      foldersMissing: 'Folda {n} hazipatikani',
+      sessionsCount: 'Wasifu wenye akaunti: {n}',
+      openBrowsers: 'Wazi sasa: {list}',
+      detectionOff: 'Ugunduzi wa vivinjari umezimwa',
+      moreItems: '+{n} zaidi',
+      reviewBtn: 'Kagua',
+      doneBtn: 'Sawa',
+      noShiftTitle: 'Hakuna zamu inayoendelea',
+      noShiftDesc: 'Anzisha zamu ili ZamuVault ikague faili na programu mpya. Vivinjari vimekaguliwa.',
+      errorTitle: 'Ukaguzi haukukamilika',
+      retryBtn: 'Jaribu tena',
     },
     protection: {
       title: 'Muda wa Kujifunga',
@@ -847,6 +957,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       relatedTitle: 'Maswali yanayohusiana',
       tryTheseTitle: 'Jaribu kuuliza',
       footnote: 'Majibu yanatoka ndani ya ZamuVault. Hakuna kinachotumwa mtandaoni.',
+      thinkingSteps: ['Ninasoma swali lako', 'Ninatafuta kwenye mwongozo wa ZamuVault', 'Ninaandaa jibu'],
+      popularTitle: 'Maswali yanayoulizwa mara nyingi',
+      statusOnline: 'Yuko tayari kukusaidia',
       topics: {
         general: 'Jumla',
         shift: 'Zamu',
@@ -1120,6 +1233,8 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       appNotFound: 'Programu hii haipo tena kwenye orodha.',
       browserStillOpen: 'Madirisha ya kivinjari bado yako wazi. Hifadhi kazi yako kisha uyafunge.',
       browserCloseFailed: 'Windows imeshindwa kufunga madirisha ya kivinjari.',
+      browserSessionNotFound: 'Wasifu huu wa kivinjari haupo tena. Kagua vivinjari tena.',
+      browserOpenFailed: 'Imeshindikana kufungua kivinjari. Hakikisha kimesakinishwa kwenye kompyuta hii.',
       lockFailed: 'Windows imeshindwa kufunga skrini.',
       folderRefused: 'Chagua folda maalum ya mtumiaji, si diski nzima wala folda ya programu.',
       folderNotFound: 'Folda hii haipatikani tena.',
@@ -1278,6 +1393,59 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       clearSessionBtn: "Mark as reviewed",
       emptyTitle: 'No browser profiles detected',
       emptyDesc: 'With monitoring enabled, Chrome and Edge profiles with available metadata on this Windows account appear here.',
+      signOutBtn: 'Sign out',
+      signOutTitle: 'Sign out of this profile',
+      signOutDesc: 'ZamuVault opens {browser} in this profile so the person can sign out right there. ZamuVault never sees passwords, cookies or history.',
+      detectedAtLabel: 'Seen {time}',
+      syncOn: 'Sync on',
+      browserOpenNow: 'Browser is open now',
+      actionAccountTitle: 'Remove the account from the browser',
+      actionAccountDesc: 'Opens a window of this profile. Select the profile picture at the top right, then choose Sign out.',
+      actionWebTitleChrome: 'Sign out of Google on the web',
+      actionWebTitleEdge: 'Sign out of Microsoft on the web',
+      actionWebDescChrome: 'One click: signs this profile out of Gmail, YouTube and other Google services.',
+      actionWebDescEdge: 'One click: signs this profile out of Outlook, Bing and other Microsoft services.',
+      actionClearTitle: 'Clear browsing data',
+      actionClearDesc: 'Opens a window of this profile. Press Ctrl + Shift + Delete, choose "Cookies" and "All time", then clear. This signs out of every website, such as Facebook and Instagram.',
+      openBtn: 'Open',
+      openedLabel: 'Opened',
+      guestTipTitle: 'Tip for short-term users',
+      guestTipDesc: 'Give visitors a Guest window (Chrome) or an InPrivate window (Edge). When they close it, their sign-ins and history are removed automatically.',
+      signOutDone: 'Done, mark as reviewed',
+      signedOutConfirmed: 'The account no longer shows in this profile.',
+      closeBtn: 'Close',
+    },
+    scan: {
+      title: 'Computer scan',
+      runningTitle: 'Scanning this computer',
+      runningDesc: 'Checking folders, apps and browsers. This takes a few seconds.',
+      steps: ['Watched folders', 'Installed apps', 'Browsers and profiles'],
+      stepWaiting: 'Waiting',
+      stepRunning: 'Checking',
+      stepDone: 'Done',
+      doneTitle: 'Scan complete',
+      doneClean: 'Nothing new to review. This computer is clean.',
+      doneFound: 'There are items to review. The details are below.',
+      finishedAt: 'Checked at {time}',
+      filesTitle: 'Files',
+      appsTitle: 'Apps',
+      browsersTitle: 'Browsers',
+      pendingCount: 'Waiting for review: {n}',
+      newBadge: 'New',
+      noneNew: 'Nothing new',
+      foldersChecked: '{n} folders checked',
+      foldersCheckedOne: '1 folder checked',
+      foldersMissing: '{n} folders not found',
+      sessionsCount: 'Profiles with an account: {n}',
+      openBrowsers: 'Open: {list}',
+      detectionOff: 'Browser detection is off',
+      moreItems: '+{n} more',
+      reviewBtn: 'Review',
+      doneBtn: 'Done',
+      noShiftTitle: 'No shift running',
+      noShiftDesc: 'Start a shift so ZamuVault can check for new files and apps. Browsers were checked.',
+      errorTitle: 'The scan did not finish',
+      retryBtn: 'Try again',
     },
     protection: {
       title: 'Auto-Lock Timer',
@@ -1433,6 +1601,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       relatedTitle: 'Related questions',
       tryTheseTitle: 'Try asking',
       footnote: 'Answers come from inside ZamuVault. Nothing is sent online.',
+      thinkingSteps: ['Reading your question', 'Searching the ZamuVault guide', 'Preparing the answer'],
+      popularTitle: 'Frequently asked',
+      statusOnline: 'Ready to help',
       topics: {
         general: 'General',
         shift: 'Shifts',
@@ -1706,6 +1877,8 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       appNotFound: 'This app is no longer in the list.',
       browserStillOpen: 'Browser windows are still open. Save your work and close them.',
       browserCloseFailed: 'Windows could not close the browser windows.',
+      browserSessionNotFound: 'This browser profile is no longer available. Scan browsers again.',
+      browserOpenFailed: 'The browser could not be opened. Make sure it is installed on this computer.',
       lockFailed: 'Windows could not lock the screen.',
       folderRefused: 'Choose a specific user folder, not a whole drive or the app folder.',
       folderNotFound: 'This folder is no longer available.',

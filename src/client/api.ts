@@ -1,6 +1,7 @@
 import type {
   ActionErrorCode, BackgroundModeConfig, ProtectionConfig, SettingsBackup, ShiftSessionState, TrustedItem,
 } from '../shared/types';
+import type { BrowserProfileAction } from '../shared/browserSignOut';
 
 /** An error from the local service, with the code the interface translates (see `errorText`). */
 export class ApiError extends Error {
@@ -58,6 +59,11 @@ export const api = {
     requestJson<ShiftSessionState>('/api/shift/complete-clean', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  openBrowserProfile: (id: string, action: BrowserProfileAction) =>
+    requestJson<ShiftSessionState>('/api/browsers/open-profile', {
+      method: 'POST',
+      body: JSON.stringify({ id, action }),
     }),
   scanFiles: () =>
     requestJson<ShiftSessionState>('/api/files/scan', {

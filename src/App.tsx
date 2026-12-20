@@ -22,6 +22,7 @@ import { UpdateDrawer } from './components/UpdateDrawer';
 import { AssistantPanel } from './components/AssistantPanel';
 import type { AssistantAction, AssistantContext } from './shared/assistant/knowledge';
 import { WhatsNewModal } from './components/WhatsNewModal';
+import { ScanModal } from './components/ScanModal';
 import { computeAppCounts, computeShiftCounts } from './shared/format';
 import { DICTIONARIES } from './shared/i18n';
 import { releaseNoteFor } from './shared/releaseNotes';
@@ -49,6 +50,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<DetectedFile[]>([]);
+  const [scanOpen, setScanOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -585,7 +587,7 @@ export default function App() {
               onUpdateProtection={handleUpdateProtection}
               onStartShift={() => void runAction(() => api.startShift())}
               onOpenCleanWizard={() => setWizardOpen(true)}
-              onScanNow={() => void runAction(() => api.scanFiles())}
+              onScanNow={() => setScanOpen(true)}
               onEnableDownloads={downloadsCanBeEnabled
                 ? () => void runAction(() => api.toggleFolder('win-downloads', true))
                 : undefined}
@@ -611,7 +613,7 @@ export default function App() {
                 void runAction(() => api.addTrustedItem('file', file.name, file.name))
               }
               onRequestDelete={setDeleteTargets}
-              onScanNow={() => void runAction(() => api.scanFiles())}
+              onScanNow={() => setScanOpen(true)}
               busy={busy}
             />
           )}
@@ -625,7 +627,7 @@ export default function App() {
               shiftActive={state.active}
               onTrustApp={(id) => void runAction(() => api.trustApp(id))}
               onRemoveApp={handleRemoveApp}
-              onScanNow={() => void runAction(() => api.scanFiles())}
+              onScanNow={() => setScanOpen(true)}
               busy={busy}
             />
           )}
@@ -642,6 +644,7 @@ export default function App() {
               onRefresh={() => void runAction(() => api.refreshBrowsers())}
               onClearSession={(id) => void runAction(() => api.clearBrowserSession(id, false))}
               onClearAll={() => void runAction(() => api.clearAllBrowsers(false))}
+              onOpenProfile={(id, action) => runAction(() => api.openBrowserProfile(id, action))}
               busy={busy}
             />
           )}
@@ -704,6 +707,22 @@ export default function App() {
         onMarkAllRead={() => void runAction(() => api.markAllNotificationsRead())}
         onSelectNotification={handleSelectNotification}
       />
+
+      {scanOpen && (
+        <ScanModal
+          dict={dict}
+          lang={lang}
+          before={state}
+          current={state}
+          onScan={async () => {
+            const next = await api.scanFiles();
+            setState(next);
+            return next;
+          }}
+          onNavigate={navigate}
+          onClose={() => setScanOpen(false)}
+        />
+      )}
 
       {wizardOpen && <CleanShiftWizardModal
         dict={dict}

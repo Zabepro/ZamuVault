@@ -1,7 +1,10 @@
-import { CheckCheck, CircleCheck, Lock, RefreshCw, ScanEye, UserRound } from 'lucide-react';
+import { CheckCheck, CircleCheck, Lock, LogOut, RefreshCw, ScanEye, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import type { BrowserProfileAction } from '../shared/browserSignOut';
+import { BrowserSignOutModal } from './BrowserSignOutModal';
 import { formatRelativeTime } from '../shared/format';
 import type { Dictionary } from '../shared/i18n';
-import type { BrowserKind, BrowserMonitorState, Language } from '../shared/types';
+import type { BrowserAccountSummary, BrowserKind, BrowserMonitorState, Language } from '../shared/types';
 import { BrowserIcon, EmptyState, SectionHeader, Switch, fill } from './ui';
 
 interface BrowserActivityPanelProps {
@@ -13,6 +16,7 @@ interface BrowserActivityPanelProps {
   onRefresh: () => void;
   onClearSession: (id: string) => void;
   onClearAll: () => void;
+  onOpenProfile: (id: string, action: BrowserProfileAction) => Promise<boolean>;
   busy: boolean;
 }
 
@@ -30,8 +34,12 @@ export function BrowserActivityPanel({
   onRefresh,
   onClearSession,
   onClearAll,
+  onOpenProfile,
   busy,
 }: BrowserActivityPanelProps) {
+  // The session being signed out; kept after a re-check so the dialog can confirm it is gone.
+  const [signOut, setSignOut] = useState<BrowserAccountSummary | null>(null);
+  const liveSignOut = signOut ? browsers.sessions.find((session) => session.id === signOut.id) : undefined;
   const t = dict.browsers;
   const locale = lang === 'sw' ? 'sw-TZ' : 'en-US';
   const detectedCount = browsers.sessions.filter((session) => session.status === 'detected').length;
@@ -181,14 +189,32 @@ export function BrowserActivityPanel({
                       )}
                     </td>
                     <td className="text-right">
-                      {session.status === 'detected' ? (
-                        <button type="button" disabled={busy} onClick={() => onClearSession(session.id)} className="zv-btn zv-sm">
-                          <CheckCheck size={15} aria-hidden="true" />
-                          <span className="hidden @3xl:inline">{t.clearSessionBtn}</span>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setSignOut(session)}
+                          className="zv-btn-primary zv-sm"
+                        >
+                          <LogOut size={15} aria-hidden="true" />
+                          {t.signOutBtn}
                         </button>
-                      ) : (
-                        <span className="text-xs whitespace-nowrap text-ink-3">{formatRelativeTime(session.detectedAt, locale)}</span>
-                      )}
+                        {session.status === 'detected' ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onClearSession(session.id)}
+                            className="zv-btn zv-sm"
+                            title={t.clearSessionBtn}
+                            aria-label={t.clearSessionBtn}
+                          >
+                            <CheckCheck size={15} aria-hidden="true" />
+                            <span className="hidden @3xl:inline">{t.clearSessionBtn}</span>
+                          </button>
+                        ) : (
+                          <span className="hidden text-xs whitespace-nowrap text-ink-3 @2xl:inline">{formatRelativeTime(session.detectedAt, locale)}</span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -197,6 +223,24 @@ export function BrowserActivityPanel({
           </div>
         )}
       </section>
+
+      {signOut && (
+        <BrowserSignOutModal
+          key={signOut.id}
+          dict={dict}
+          lang={lang}
+          session={liveSignOut ?? signOut}
+          browserOpen={browsers[signOut.browser].running}
+          signedOut={!liveSignOut && !!browsers.lastCheckedAt}
+          onOpen={(action) => onOpenProfile(signOut.id, action)}
+          onMarkReviewed={() => {
+            onClearSession(signOut.id);
+            setSignOut(null);
+          }}
+          onRefresh={onRefresh}
+          onClose={() => setSignOut(null)}
+        />
+      )}
     </div>
   );
 }

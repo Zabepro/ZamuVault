@@ -209,6 +209,8 @@ export type ActionErrorCode =
   | 'appNotFound'
   | 'browserStillOpen'
   | 'browserCloseFailed'
+  | 'browserSessionNotFound'
+  | 'browserOpenFailed'
   | 'lockFailed'
   | 'invalidFolder'
   | 'folderRefused'

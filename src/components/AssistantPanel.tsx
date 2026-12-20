@@ -1,6 +1,8 @@
 import {
   AppWindow,
   ArrowUpRight,
+  Bot,
+  ChevronRight,
   CloudDownload,
   FolderSearch,
   Globe2,
@@ -20,7 +22,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { answer, replyFor, starters, type AssistantReply, type AssistantSuggestion } from '../shared/assistant/engine';
+import { answer, detectLanguage, replyFor, starters, type AssistantReply, type AssistantSuggestion } from '../shared/assistant/engine';
 import type { AssistantAction, AssistantContext, AssistantTopic } from '../shared/assistant/knowledge';
 import { DICTIONARIES, type Dictionary } from '../shared/i18n';
 import type { Language } from '../shared/types';
@@ -129,10 +131,10 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
 
-function AssistantAvatar({ size = 32 }: { size?: number }) {
+function AssistantAvatar({ size = 32, active = false }: { size?: number; active?: boolean }) {
   return (
-    <span className="zv-assistant-avatar" style={{ width: size, height: size }} aria-hidden="true">
-      <Sparkles size={Math.round(size * 0.5)} strokeWidth={2.1} />
+    <span className="zv-assistant-avatar" data-active={active || undefined} style={{ width: size, height: size }} aria-hidden="true">
+      <Bot size={Math.round(size * 0.56)} strokeWidth={1.9} />
     </span>
   );
 }
@@ -249,6 +251,8 @@ export function AssistantPanel({
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [thinking, setThinking] = useState(false);
+  const [thinkingStep, setThinkingStep] = useState(0);
+  const [thinkingLang, setThinkingLang] = useState<Language>(lang);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -279,8 +283,15 @@ export function AssistantPanel({
     const userId = nextId.current++;
     setMessages((current) => [...current, { id: userId, from: 'user', text: userText }]);
     setThinking(true);
-    // A short pause before answering, so the reply reads as considered rather than instant.
-    const delay = prefersReducedMotion() ? 0 : 520 + Math.min(480, userText.length * 6);
+    setThinkingStep(0);
+    // The thinking steps are shown in the language of the question, like the answer.
+    setThinkingLang(detectLanguage(userText, lang));
+    // The Assistant "thinks" for a moment and shows its steps, so an answer never appears abruptly.
+    const delay = prefersReducedMotion() ? 0 : 1500 + Math.min(700, userText.length * 8);
+    if (delay > 0) {
+      window.setTimeout(() => setThinkingStep(1), Math.round(delay * 0.35));
+      window.setTimeout(() => setThinkingStep(2), Math.round(delay * 0.72));
+    }
     window.setTimeout(() => {
       const reply = makeReply();
       setThinking(false);
@@ -319,7 +330,8 @@ export function AssistantPanel({
     }
   };
 
-  const groups = useMemo(() => starters(lang), [lang]);
+  // The welcome view keeps it simple: one frequently asked question from each area.
+  const popular = useMemo(() => starters(lang).flatMap((group) => group.items.slice(0, 1)), [lang]);
 
   if (!open) {
     return (
@@ -346,15 +358,12 @@ export function AssistantPanel({
     >
       <header className="zv-assistant-header">
         <span className="relative">
-          <AssistantAvatar size={38} />
+          <AssistantAvatar size={40} active={busy} />
           <span className="zv-assistant-online" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id="assistant-title" className="truncate text-[15px] font-semibold text-white">{a.title}</h2>
-          <p className="flex items-center gap-1.5 truncate text-xs text-white/75">
-            <ShieldCheck size={12} aria-hidden="true" />
-            {a.subtitle}
-          </p>
+          <h2 id="assistant-title" className="truncate text-[15px] font-semibold text-ink">{a.title}</h2>
+          <p className="truncate text-xs text-ink-3">{busy ? a.typing : a.statusOnline}</p>
         </div>
         {messages.length > 0 && (
           <button type="button" className="zv-assistant-head-btn" onClick={() => { if (!busy) setMessages([]); }} aria-label={a.newChat} title={a.newChat}>
@@ -369,29 +378,25 @@ export function AssistantPanel({
       <div ref={listRef} className="zv-assistant-body" role="log" aria-live="polite" aria-label={a.title}>
         {messages.length === 0 ? (
           <div className="zv-assistant-welcome">
-            <div className="flex flex-col items-center text-center">
+            <div className="zv-assistant-hello">
               <AssistantAvatar size={56} />
-              <p className="mt-3 text-base font-semibold text-ink">{a.welcomeTitle}</p>
-              <p className="mt-1 max-w-[30ch] text-[13px] leading-relaxed text-ink-3">{a.welcomeDesc}</p>
+              <p className="mt-4 text-[17px] font-semibold text-ink">{a.welcomeTitle}</p>
+              <p className="mt-1.5 max-w-[32ch] text-[13px] leading-relaxed text-ink-3">{a.welcomeDesc}</p>
+              <p className="zv-assistant-trust">
+                <ShieldCheck size={13} aria-hidden="true" />
+                {a.subtitle}
+              </p>
             </div>
-            <div className="mt-5 grid gap-2.5">
-              {groups.map((group) => {
-                const Icon = TOPIC_ICONS[group.topic];
+            <div className="zv-assistant-card">
+              <p className="zv-assistant-card-title">{a.popularTitle}</p>
+              {popular.map((item) => {
+                const Icon = TOPIC_ICONS[item.topic];
                 return (
-                  <div key={group.topic} className="zv-assistant-group">
-                    <p className="zv-assistant-group-title">
-                      <span className="zv-assistant-group-icon"><Icon size={13} strokeWidth={2.3} aria-hidden="true" /></span>
-                      {a.topics[group.topic]}
-                    </p>
-                    <div className="flex flex-col">
-                      {group.items.map((item) => (
-                        <button key={item.id} type="button" className="zv-assistant-starter" onClick={() => askSuggestion(item)}>
-                          <span className="min-w-0 flex-1 text-left">{item.question}</span>
-                          <ArrowUpRight size={14} className="shrink-0 opacity-60" aria-hidden="true" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <button key={item.id} type="button" className="zv-assistant-starter" onClick={() => askSuggestion(item)}>
+                    <span className="zv-assistant-starter-icon"><Icon size={14} strokeWidth={2.2} aria-hidden="true" /></span>
+                    <span className="min-w-0 flex-1 text-left">{item.question}</span>
+                    <ChevronRight size={16} className="shrink-0 opacity-50" aria-hidden="true" />
+                  </button>
                 );
               })}
             </div>
@@ -415,9 +420,11 @@ export function AssistantPanel({
               ))}
             {thinking && (
               <li className="zv-assistant-row" data-from="assistant" aria-label={a.typing}>
-                <AssistantAvatar size={30} />
-                <div className="zv-assistant-bubble zv-assistant-typing" data-from="assistant">
-                  <span /><span /><span />
+                <AssistantAvatar size={30} active />
+                <div className="zv-assistant-bubble zv-assistant-thinking" data-from="assistant">
+                  <span className="zv-assistant-typing" aria-hidden="true"><span /><span /><span /></span>
+                  <span key={thinkingStep} className="zv-assistant-thinking-label">{(DICTIONARIES[thinkingLang] ?? dict).assistant.thinkingSteps[thinkingStep]}</span>
+                  <span className="zv-assistant-thinking-bar" aria-hidden="true" />
                 </div>
               </li>
             )}

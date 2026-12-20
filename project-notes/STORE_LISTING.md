@@ -89,12 +89,16 @@ Version in `package.json` must be higher than the version already published (the
 > Msaidizi wa ZamuVault: bonyeza Msaada (au F1) na uulize lolote kuhusu ZamuVault, kwa Kiswahili au
 > Kiingereza. Majibu yanatoka ndani ya kompyuta, bila mtandao. Kitufe kipya cha Sasisha juu kulia,
 > chenye alama ya wingu; sasisho linaonyesha hatua na asilimia, kisha ZamuVault inajifungua upya.
+> Kagua Sasa inaonyesha hatua za ukaguzi na muhtasari wa vilivyopatikana. Kwenye Vivinjari, kitufe
+> kipya cha Toka kinamsaidia mtumiaji kutoka kwenye Google au Microsoft moja kwa moja.
 
 2.0.1 — English:
 
 > ZamuVault Assistant: press Help (or F1) and ask anything about ZamuVault, in Swahili or English.
 > Answers come from the computer itself, with no internet. A new Update button with a cloud icon at
 > the top right; updating shows the steps and a percentage, then ZamuVault reopens by itself.
+> Scan Now shows the scan steps and a summary of what it found. On Browsers, a new Sign out button
+> helps a person sign out of Google or Microsoft straight from ZamuVault.
 
 2.0.0:
 
@@ -148,11 +152,15 @@ folder.
 >
 > **Faili mpya:** Faili zinazojitokeza kwenye Downloads na folda unazochagua zinaonekana kwenye Ukaguzi. Unaweza kuziacha, kuzihamisha kwenye Recycle Bin au kuzifuta kwa uthibitisho.
 >
-> **Programu na vivinjari:** Programu mpya zilizosakinishwa na akaunti zinazoingia kwenye Chrome au Edge zinaonekana kwenye orodha. ZamuVault haisomi manenosiri, cookies wala historia ya kivinjari.
+> **Programu na vivinjari:** Programu mpya zilizosakinishwa na akaunti zinazoingia kwenye Chrome au Edge zinaonekana kwenye orodha. Kitufe cha **Toka** kinafungua ukurasa rasmi wa kutoka wa Google au Microsoft kwenye wasifu huo huo. ZamuVault haisomi manenosiri, cookies wala historia ya kivinjari.
 >
 > **Kujifunga kiotomatiki:** Baada ya muda usio na matumizi, onyo linaonekana kisha Windows inafunga skrini yenyewe.
 >
 > **Zamu inaendelea:** Hata ZamuVault ikifungwa au kompyuta izimwe, zamu inayoendelea inahifadhiwa na kuendelea mara inapofunguliwa.
+>
+> **Msaidizi wa ZamuVault:** Bonyeza Msaada (au F1) na uulize lolote kuhusu ZamuVault. Msaidizi anajibu kwa Kiswahili au Kiingereza kulingana na hali halisi ya kompyuta, na anakupeleka ukurasa husika.
+>
+> **Sasisho kwa mbofyo mmoja:** Toleo jipya likitoka, kitufe cha Sasisha kinaonekana juu kulia. Zamu inayoendelea haipotei.
 >
 > **Ripoti na faragha:** Ripoti za zamu zinaweza kuhifadhiwa kwa CSV au kuchapishwa/kuhamishiwa PDF. Data yote inabaki kwenye kompyuta yako — hakuna akaunti, hakuna cloud.
 >
@@ -162,10 +170,13 @@ folder.
 - Fuatilia faili mpya kwenye folda ulizochagua wakati wa zamu
 - Orodha ya programu mpya zilizosakinishwa
 - Onyo la akaunti zinazoingia kwenye Chrome na Edge bila kusoma manenosiri
+- Kitufe cha Toka: mtoe mtumiaji kwenye Google au Microsoft moja kwa moja
 - Kujifunga kiotomatiki kwa muda usio na matumizi
 - Zamu inaendelea hata baada ya programu kufungwa au kuanzishwa upya
 - Ripoti za CSV, kuchapisha na kuhamisha PDF
 - Arifa za Windows na menyu ya tray kwa vitendo vya haraka
+- Msaidizi wa ZamuVault: uliza lolote kuhusu programu (F1)
+- Sasisho ndani ya programu kwa mbofyo mmoja kupitia Microsoft Store
 - Data yote inabaki kwenye kompyuta (faragha kamili)
 - Kiswahili na Kiingereza, mwanga na giza
 
@@ -181,11 +192,15 @@ folder.
 >
 > **New files:** Files that appear in Downloads and the folders you choose are listed in Review. Keep them, move them to the Recycle Bin or delete them after confirmation.
 >
-> **Apps and browsers:** Newly installed apps and accounts signed in to Chrome or Edge are listed. ZamuVault never reads passwords, cookies or browser history.
+> **Apps and browsers:** Newly installed apps and accounts signed in to Chrome or Edge are listed. The **Sign out** button opens the official Google or Microsoft sign-out page in that same profile. ZamuVault never reads passwords, cookies or browser history.
 >
 > **Auto-lock:** After the idle time you choose a warning appears, then Windows locks the screen by itself.
 >
 > **Shifts survive restarts:** Even if ZamuVault closes or the computer restarts, the running shift is saved and continues when the app opens again.
+>
+> **ZamuVault Assistant:** Press Help (or F1) and ask anything about ZamuVault. The assistant answers in Swahili or English using the live state of the PC, and takes you to the right page.
+>
+> **One-click updates:** When a new version is out, an Update button appears at the top right. A running shift is kept.
 >
 > **Reports and privacy:** Save shift reports as CSV or print/save them as PDF. All data stays on this computer — no accounts, no cloud.
 >
@@ -195,10 +210,13 @@ folder.
 - Track new files in the folders you choose during a shift
 - List newly installed apps
 - Alerts for accounts signed in to Chrome and Edge, never passwords
+- Sign out button: sign a person out of Google or Microsoft in one click
 - Auto-lock after idle time with a warning
 - Shifts continue after the app closes or restarts
 - CSV reports, print and save as PDF
 - Windows notifications and tray quick actions
+- ZamuVault Assistant: ask anything about the app (F1)
+- One-click in-app updates through the Microsoft Store
 - All data stays on the computer (privacy by design)
 - Swahili and English, light and dark themes
 

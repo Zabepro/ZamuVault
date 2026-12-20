@@ -110,3 +110,15 @@ test('assistant: every entry renders in both languages and links only to known e
   }
   for (const group of starters('sw')) assert.ok(group.items.length > 0);
 });
+
+test('assistant: signing out of a browser and Scan Now have their own answers', () => {
+  const cases: Array<[string, string]> = [
+    ['nitamtoaje mtu kwenye gmail aliyesahau kutoka', 'browsers-signout'],
+    ['mtumiaji amesahau ku logout facebook', 'browsers-signout'],
+    ['how do I sign out of chrome account', 'browsers-signout'],
+    ['kitufe cha kagua sasa kinafanya nini', 'scan-now'],
+    ['what does scan now do', 'scan-now'],
+    ['chrome na edge zinaangaliwa vipi', 'browsers'],
+  ];
+  for (const [question, expected] of cases) assert.equal(top(question), expected, question);
+});

@@ -288,7 +288,7 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
       en: 'The **Browsers** page shows:\n\n- Whether a **Chrome** or **Edge** window is open\n- The **profiles** on this Windows, with the account identity **partly masked**\n\nWhen a new account signs in during a shift, you get an alert. Before handover, ask the user to save their work and close the browsers, or use the close option in **End Shift**.\n\nZamuVault **never reads passwords, cookies, tokens or browsing history**. Web apps such as TikTok or YouTube do not count as an open browser.',
     },
     action: { kind: 'section', section: 'browsers', label: { sw: 'Fungua Vivinjari', en: 'Open Browsers' } },
-    related: ['browsers-close', 'privacy', 'shift-end'],
+    related: ['browsers-signout', 'browsers-close', 'privacy'],
   },
   {
     id: 'browsers-close',
@@ -301,6 +301,29 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     },
     action: { kind: 'section', section: 'browsers', label: { sw: 'Fungua Vivinjari', en: 'Open Browsers' } },
     related: ['browsers', 'shift-end'],
+  },
+  {
+    id: 'browsers-signout',
+    topic: 'browsers',
+    keywords: [['toka', 2], 'kutoka', 'kujitoa', 'jitoa', ['logout', 3], ['log out', 3], ['sign out', 3], ['signout', 3], 'logout gmail', 'toka gmail', 'toka google', 'futa data ya kuvinjari', 'clear browsing data', 'kusahau kutoka', 'forgot to sign out', 'amesahau', 'facebook', 'instagram', 'mgeni', 'guest', 'inprivate'],
+    question: { sw: 'Nitamtoaje mtumiaji kwenye akaunti ya kivinjari?', en: 'How do I sign someone out of a browser account?' },
+    answer: {
+      sw: 'Kwenye ukurasa wa **Vivinjari**, kila wasifu wenye akaunti una kitufe cha **Toka**. Kinafungua dirisha lenye njia tatu:\n\n1. **Toka kwenye Google/Microsoft mtandaoni**: mbofyo mmoja, inafungua ukurasa rasmi wa kutoka kwenye wasifu huo huo (Gmail, YouTube, Outlook...).\n2. **Futa data ya kuvinjari**: inafungua dirisha la wasifu huo; bonyeza **Ctrl + Shift + Delete**, chagua **Cookies** na **Muda wote**. Hii inatoa tovuti zote, kama Facebook na Instagram.\n3. **Ondoa akaunti kwenye kivinjari**: bofya picha ya wasifu juu kulia, kisha **Sign out**.\n\nUkimaliza, bonyeza **Kagua Tena** kuthibitisha, au **Nimemaliza**.\n\nZamuVault yenyewe **haisomi wala haifuti** manenosiri, cookies au historia: kivinjari ndicho kinachofanya kazi hiyo. Kwa wateja wa muda, tumia dirisha la **Mgeni** (Chrome) au **InPrivate** (Edge).',
+      en: 'On the **Browsers** page, every profile with an account has a **Sign out** button. It opens a dialog with three ways:\n\n1. **Sign out of Google/Microsoft on the web**: one click opens the official sign-out page in that same profile (Gmail, YouTube, Outlook...).\n2. **Clear browsing data**: opens a window of that profile; press **Ctrl + Shift + Delete**, choose **Cookies** and **All time**. This signs out of every website, such as Facebook and Instagram.\n3. **Remove the account from the browser**: select the profile picture at the top right, then **Sign out**.\n\nWhen done, press **Scan Browsers** to confirm, or **Done**.\n\nZamuVault itself **never reads or deletes** passwords, cookies or history: the browser does that work. For short-term visitors, use a **Guest** window (Chrome) or **InPrivate** (Edge).',
+    },
+    action: { kind: 'section', section: 'browsers', label: { sw: 'Fungua Vivinjari', en: 'Open Browsers' } },
+    related: ['browsers', 'browsers-close', 'privacy'],
+  },
+  {
+    id: 'scan-now',
+    topic: 'files',
+    keywords: [['kagua sasa', 3], ['scan now', 3], 'scan', 'ukaguzi wa haraka', 'kagua kompyuta', 'scan computer', 'check now'],
+    question: { sw: 'Kitufe cha Kagua Sasa kinafanya nini?', en: 'What does Scan Now do?' },
+    answer: {
+      sw: '**Kagua Sasa** inakagua kompyuta mara moja badala ya kusubiri ukaguzi wa kawaida. Dirisha la ukaguzi linaonyesha hatua tatu:\n\n1. **Folda zinazofuatiliwa** (mfano Downloads)\n2. **Programu zilizosakinishwa**\n3. **Vivinjari na wasifu**\n\nUkimaliza unaona muhtasari: faili, programu na wasifu unaosubiri ukaguzi, na vipya vimewekwa alama **Mpya**. Bonyeza **Kagua** kwenda moja kwa moja kwenye kipengele husika.\n\nFaili na programu hukaguliwa wakati wa **zamu** tu.',
+      en: '**Scan Now** checks the computer right away instead of waiting for the regular check. The scan dialog shows three steps:\n\n1. **Watched folders** (for example Downloads)\n2. **Installed apps**\n3. **Browsers and profiles**\n\nWhen it finishes you see a summary: files, apps and profiles waiting for review, with new ones marked **New**. Press **Review** to go straight to them.\n\nFiles and apps are checked only during a **shift**.',
+    },
+    related: ['files-review', 'apps', 'browsers'],
   },
 
   // ── Lock ────────────────────────────────────────────────────────────────────────────────────

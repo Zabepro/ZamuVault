@@ -23,7 +23,18 @@ All notable changes to ZamuVault are recorded here. The format follows
   (Swahili or English). Answers use the live state of the computer (for example whether a shift is
   running or how many files wait for review), are written out with a typing animation and offer a
   button to the right page plus related questions. Everything runs on the computer: no question is
-  sent anywhere.
+  sent anywhere. The panel has a calm design with a robot avatar, a short list of frequently asked
+  questions and visible thinking steps before each answer; the Help button pulses gently.
+- **Scan Now** opens a scan window: three steps (watched folders, installed apps, browsers and
+  profiles) show what is being checked, then a summary shows the files, apps and signed-in profiles
+  that wait for review, marks the new ones and offers a **Review** button for each.
+- **Sign out** on the Browsers page, for every profile with an account. One click opens the official
+  Google (Chrome) or Microsoft (Edge) sign-out page in that same profile; two more choices open a
+  window of the profile with short steps to clear browsing data (Ctrl+Shift+Delete) or to remove
+  the account from the browser. **Scan Browsers** then confirms that the account is gone. A tip
+  suggests Guest or InPrivate windows for short-term users. ZamuVault still never reads or deletes
+  passwords, cookies or history itself: it only starts the browser, with the profile folder and
+  one of the two sign-out addresses, after checking both against the detected profiles.
 - A rehearsal of the whole in-app update for development runs (`npm run demo:update`): the
   button appears, the install shows its progress and the app reopens with the What's new window.
   Nothing is downloaded and the Store package does not contain it.

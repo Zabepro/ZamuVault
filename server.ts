@@ -8,6 +8,12 @@ import {
   readActiveShift, readConfig, sanitizeSettingsBackup, shiftFileFor, writeActiveShift, writeConfig,
   type OwnerPinRecord, type StoredShift,
 } from './src/server/localConfig';
+import {
+  browserProfileTarget,
+  isBrowserProfileAction,
+  isSafeProfileFolder,
+  type BrowserProfileAction,
+} from './src/shared/browserSignOut';
 import { createPinAttemptGuard, hashOwnerPin, isValidPin, verifyOwnerPin } from './src/server/ownerPin';
 import {
   classifyInstallerExtension,
@@ -59,6 +65,8 @@ interface DesktopHost {
   idleSeconds: () => number;
   trashItem: (filename: string) => Promise<void>;
   openInstalledApps: () => Promise<void>;
+  /** Opens a sign-out page (or, with null, a window) in a detected profile; false when the browser could not start. */
+  openBrowserProfile?: (browser: BrowserKind, profileFolder: string, url: string | null) => Promise<boolean>;
   applyStartup: (enabled: boolean) => void;
   startupEnabled: () => boolean;
   onWarning: (visible: boolean) => void;
@@ -1111,6 +1119,18 @@ class ShiftManager {
     await this.refreshBrowserAndAppMonitors();
   }
 
+  /** Opens the browser's own sign-out or clear-data page in the profile of a detected session. */
+  public async openBrowserProfile(id: string, action: BrowserProfileAction): Promise<void> {
+    const target = this.cachedBrowsers.sessions.find((s) => s.id === id);
+    if (!target || !isSafeProfileFolder(target.profileFolder)) {
+      throw new ActionError('browserSessionNotFound', 'Browser profile not found.');
+    }
+    const opened = this.host.openBrowserProfile
+      ? await this.host.openBrowserProfile(target.browser, target.profileFolder, browserProfileTarget(target.browser, action))
+      : false;
+    if (!opened) throw new ActionError('browserOpenFailed', 'The browser could not be opened.');
+  }
+
   public async clearAllBrowsers(closeProcess: boolean): Promise<void> {
     const browsersToClose = new Set<BrowserKind>();
     for (const s of this.cachedBrowsers.sessions) {
@@ -1562,6 +1582,17 @@ export async function startServer(host: DesktopHost) {
     } else {
       await manager.clearAllBrowsers(closeProcess);
     }
+    res.json(manager.getState());
+  });
+
+  app.post('/api/browsers/open-profile', async (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id : '';
+    const action = req.body?.action;
+    if (!id || !isBrowserProfileAction(action)) {
+      res.status(400).json({ error: 'Browser profile not found.', code: 'browserSessionNotFound' });
+      return;
+    }
+    await manager.openBrowserProfile(id, action);
     res.json(manager.getState());
   });
 

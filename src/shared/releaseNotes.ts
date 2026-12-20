@@ -16,6 +16,8 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       items: [
         'Msaidizi mpya: bonyeza Msaada chini kulia au F1 na uulize lolote kuhusu ZamuVault. Majibu yanatoka ndani ya kompyuta hii, bila mtandao.',
         'Kitufe kipya cha Sasisha juu kulia, chenye alama ya wingu kama ya Microsoft Store, kinaonekana sasisho jipya likitoka.',
+        'Kagua Sasa inaonyesha hatua za ukaguzi, kisha muhtasari wa faili, programu na vivinjari vilivyopatikana.',
+        'Vivinjari: kitufe kipya cha Toka kinamsaidia mtumiaji kutoka kwenye Google au Microsoft na kufuta data ya kuvinjari moja kwa moja kutoka ZamuVault.',
         'Sasisho linaonyesha hatua na asilimia tu, kisha ZamuVault inajifungua upya yenyewe na kukuonyesha mapya.',
       ],
     },
@@ -24,6 +26,8 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       items: [
         'A new assistant: press Help at the bottom right or F1 and ask anything about ZamuVault. Answers come from this computer, with no internet.',
         'A new Update button at the top right, with a cloud icon like the Microsoft Store, appears when an update is out.',
+        'Scan Now shows the steps of the scan, then a summary of the files, apps and browsers it found.',
+        'Browsers: a new Sign out button helps a person sign out of Google or Microsoft and clear browsing data, straight from ZamuVault.',
         'Updating shows only the steps and a percentage, then ZamuVault reopens by itself and shows what is new.',
       ],
     },

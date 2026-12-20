@@ -9,6 +9,8 @@ It runs as an Electron window with a local service on a private loopback port th
 - **Files**: new files in Downloads and other folders you enable appear once they stop changing. Partial downloads and Windows/Office housekeeping files are skipped. Each file can be kept, moved to the Recycle Bin, or removed permanently, always after confirmation.
 - **Apps**: new desktop programs come from the Windows Uninstall registry keys, and new Store apps from the current user's package list. Installers saved to a watched folder are listed too. Use Installed apps in Windows Settings to remove a program.
 - **Browsers**: this check is optional and is off until you turn it on. A browser counts as open only while one of its real windows is on screen; web apps such as TikTok or YouTube that run on Edge or Chrome are not counted. Only profile display names and masked account names are read, never passwords, cookies, tokens or history.
+- **Sign out from ZamuVault**: each detected profile has a **Sign out** button. It opens the official Google (Chrome) or Microsoft (Edge) sign-out page in that same profile, or a window of the profile with short steps to clear browsing data or remove the account. ZamuVault only starts the browser; the browser does the signing out.
+- **Scan Now** shows the scan steps (watched folders, installed apps, browsers) and then a summary of what waits for review.
 - **Notifications** cover meaningful events only: a new file, a new folder (one notification with a file count), a saved installer, an installed app, or an account signed in to a browser. Events a few seconds apart become one Windows notification.
 - **Shift continuity**: a running shift is saved in `active-shift.json` and continues after ZamuVault closes and opens again, for example after an update, a Windows restart or a crash. Files saved while ZamuVault was closed are found when it opens.
 - **Auto-lock**: after the idle time you choose, a warning appears, and then Windows locks the screen. The end-of-shift wizard can close browser windows, apply review decisions and lock Windows.
@@ -65,6 +67,7 @@ For Store submission, take the package name, publisher subject and publisher dis
 - Start a shift, download a file, and confirm the file appears with one Windows notification. End the shift and check the shift history.
 - Remove one file to the Recycle Bin and confirm it can be restored. Confirm that a kept file stays in place.
 - Turn on browser checks. Open and close Chrome and Edge; with only a web app (such as TikTok) open, Edge must show as closed.
+- On Browsers, press **Sign out** on a test profile and **Open** on the Google/Microsoft choice: the sign-out page opens in that profile. Press **Scan Browsers**: the account disappears and the dialog says so.
 - Close ZamuVault from the tray during a shift and open it again: the shift and its review decisions continue.
 - Turn on auto-lock and check the warning, the cancellation when you move the mouse, and the Windows lock and unlock.
 - Install an app during a shift. Check the tray, the startup option, and both interface languages.
