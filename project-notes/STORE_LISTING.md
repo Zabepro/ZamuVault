@@ -84,7 +84,7 @@ Version in `package.json` must be higher than the version already published (the
 
 ### What's new in this version (Partner Center field)
 
-2.0.1 — Kiswahili:
+2.0.2 — Kiswahili:
 
 > Msaidizi wa ZamuVault: bonyeza Msaada (au F1) na uulize lolote kuhusu ZamuVault, kwa Kiswahili au
 > Kiingereza. Majibu yanatoka ndani ya kompyuta, bila mtandao. Kitufe kipya cha Sasisha juu kulia,
@@ -92,7 +92,7 @@ Version in `package.json` must be higher than the version already published (the
 > Kagua Sasa inaonyesha hatua za ukaguzi na muhtasari wa vilivyopatikana. Kwenye Vivinjari, kitufe
 > kipya cha Toka kinamsaidia mtumiaji kutoka kwenye Google au Microsoft moja kwa moja.
 
-2.0.1 — English:
+2.0.2 — English:
 
 > ZamuVault Assistant: press Help (or F1) and ask anything about ZamuVault, in Swahili or English.
 > Answers come from the computer itself, with no internet. A new Update button with a cloud icon at

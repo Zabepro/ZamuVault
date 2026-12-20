@@ -10,7 +10,7 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: '2.0.1',
+    version: '2.0.2',
     sw: {
       title: 'Msaidizi wa ZamuVault',
       items: [

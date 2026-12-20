@@ -4,7 +4,10 @@ All notable changes to ZamuVault are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [2.0.1] - 2026-12-20
+## [2.0.2] - 2026-12-20
+
+Version 2.0.1 was never published; its changes ship here as 2.0.2. The publisher name in the
+package is now **Zabe_pro**.
 
 ### Changed
 
