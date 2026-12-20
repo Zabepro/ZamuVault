@@ -1,179 +1,77 @@
-# In-app updates
+# In-app updates (Microsoft Store)
 
-ZamuVault can update itself. This note explains what the app does, what must be published once, and how
-to ship every later version.
+From 2.0.0 ZamuVault is distributed through the Microsoft Store only, and updates are started and
+followed inside the app. This note explains what the owner sees, how it works and how to ship a new
+version.
 
 ## What the owner sees
 
-- **Settings → App updates** shows the installed version, the newest published version, the update
-  channel and a **Check for updates** button.
-- The app **checks quietly 7 seconds after it starts and then every 6 hours**. Nothing is downloaded
-  until the owner presses a button.
-- When a newer version exists, a **professional update card appears in the left sidebar**: the two
-  versions, a short note and one **Update now** button. On narrow screens the same alert appears as a
-  banner above the content. A **Windows notification** is shown once.
-- **Update now** downloads the setup in place, with a filling progress bar, percentage and megabytes.
-  The card then shows verification, and at 100% a full-window **processing screen** lists the steps
-  (download, verify, install, reopen). ZamuVault closes, Windows installs the new version silently and
-  **the app opens by itself** on the new version.
-- The first launch after an update shows a short confirmation with the new version number. A running
-  shift is saved, so it continues after the update.
-- **Baadaye / Later** hides the sidebar card for that version only; the next published version shows it
-  again. Settings always keeps the manual check and the release notes.
-- Installs that come from the **Microsoft Store** never use this path: Windows updates them. The card
-  then says so and offers **Open Microsoft Store**.
-
-## How the restart works
-
-The download is a normal NSIS setup. The main process starts it with:
-
-```
-ZamuVault-Setup-<version>-x64.exe --updated /S --force-run /ZamuVaultWasRunning=1
-```
-
-- `/S` keeps the NSIS wizard off screen, so the owner only sees the in-app processing screen.
-- `--force-run` starts ZamuVault again when the silent install finishes.
-- `--updated` tells the new copy it was just updated; the interface uses it for the confirmation.
-- The installer still closes a running copy gracefully through `customCheckAppRunning` in
-  `packaging/installer.nsh`, so no file is replaced while it is in use.
-
-The install goes back to the folder recorded in `HKCU\Software\34d25f1b-26ff-5c92-8bef-502d4fe7d6ea`
-(`InstallLocation`), so a custom install folder is kept on every update.
+- ZamuVault asks the Store for updates **8 seconds after it starts and then every 6 hours**. Nothing
+  is installed until the owner presses **Update now**.
+- When a newer version is published, a **small update arrow** appears at the bottom of the sidebar
+  (in the top bar on narrow screens). A Windows notification is shown once if the window is hidden.
+- The arrow opens the **update panel** on the right: installed version, new version, the release
+  notes (when this version already knows them), **Update now** and **Later**.
+- During the update the panel shows three steps: download from the Microsoft Store, install, reopen
+  ZamuVault, each with its percentage. The arrow shows the same progress as a ring, so the panel can
+  be closed while it runs.
+- When the Store has installed the package, ZamuVault closes and reopens by itself on the new version.
+- On the first launch after any update (also an automatic background update by the Store) a
+  **What's new** window appears once. **Settings → App updates** can show it again.
+- Settings, shift history and a running shift are kept.
 
 ## How it works
 
-| Part | File |
-| --- | --- |
-| Version compare, feed validation, download and hash check | `src/server/updater.ts` |
-| Tests (feed, versions, download, checksum) | `src/server/updater.test.ts` |
-| Electron wiring: automatic check, IPC, silent installer launch, notification | `electron-main.cjs` |
-| Bridge used by the interface | `preload.cjs`, `src/desktop.d.ts` |
-| Interface state | `src/client/updates.ts` |
-| Left-side update card | `src/components/UpdateCard.tsx` |
-| Processing screen | `src/components/UpdateOverlay.tsx` |
-| Mobile banner, post-update notice and Settings card | `src/components/UpdateSection.tsx` |
-| Publishing helper | `Publish-Update.ps1` |
+1. `electron-main.cjs` creates the updater from `store-updates.cjs` when `process.windowsStore` is true
+   and the helper is in the package.
+2. The updater starts `resources\helper\ZamuVault.StoreUpdate.exe` (source:
+   `packaging/store-helper/StoreUpdate.cs`). The helper runs inside the package identity and uses
+   `Windows.Services.Store.StoreContext`:
+   - `check` → `GetAppAndOptionalStorePackageUpdatesAsync`
+   - `install <hwnd>` → `RequestDownloadAndInstallStorePackageUpdatesAsync` (or the silent variant when
+     Windows allows it). The Store reports 0–0.8 while downloading and 0.8–1 while installing.
+   - Before installing, the helper calls `RegisterApplicationRestart("relaunch")`. Windows closes the
+     app while it replaces the files and then starts the helper again, which opens the new ZamuVault.
+3. The helper prints one JSON object per line; the updater turns them into the phases the interface
+   shows (`checking`, `available`, `downloading`, `installing`, `restarting`, `upToDate`, `error`).
+4. `userData\version.json` stores the last version that ran. A higher version on launch sets
+   `updatedFrom`, which shows the What's new window (`src/shared/releaseNotes.ts`).
 
-The feed is one static JSON file. Only these fields matter:
+The helper is compiled at packaging time with the .NET Framework 4 C# compiler that is part of
+Windows, so users need no extra runtime. It downloads nothing itself: only the Store does.
 
-```json
-{
-  "version": "1.6.1",
-  "releasedAt": "2026-12-20T09:00:00Z",
-  "notes": { "sw": ["Faili mpya"], "en": ["New files"] },
-  "url": "https://github.com/Zabepro/ZamuVault/releases/download/v1.6.1/ZamuVault-Setup-1.6.1-x64.exe",
-  "size": 103603783,
-  "sha256": "9f2c...64 hex characters..."
-}
-```
+The same helper also switches **Open ZamuVault when Windows starts** (the package's
+`windows.startupTask`, id `ZamuVaultStartup`) and, when Windows starts it at sign-in without
+arguments, opens ZamuVault in the notification area.
 
-Safety rules in the updater:
+Its `shortcut get|create|remove` command manages the optional Desktop icon. The icon is a shell
+link to `shell:AppsFolder\<package family>!ZamuDesk`, not to a file path, so it opens the installed
+version and survives every update.
 
-- the feed must be **HTTPS** (plain HTTP is accepted only for `127.0.0.1`/`localhost` during development);
-- the installer must be named by the manifest and match its **SHA-256** and size, otherwise it is deleted;
-- files larger than 600 MB, feeds without a checksum, and feeds without a valid version are refused;
-- nothing downloads until the owner presses **Update now**. Verification and installation then complete
-  automatically, and the app restarts after the silent installer finishes.
+## Shipping a new version
 
-## One-time setup
+1. Raise `version` in `package.json` (three parts, higher than the published one).
+2. Add the version's notes to `src/shared/releaseNotes.ts` (Kiswahili and English) and to
+   `CHANGELOG.md`.
+3. `npm run lint`, `npm test`, then build the package as described in `STORE_LISTING.md`
+   (`Build-StorePackage.ps1` with the Partner Center identity).
+4. Partner Center → **Start update** → upload `release\ZamuVault-<version>-x64.msix` → fill in
+   "What's new in this version" → submit.
+5. After certification (usually 1–3 working days) installed copies see the update arrow within
+   6 hours, or at the next start.
 
-The app reads its feed from `DEFAULT_UPDATE_FEED` in `src/server/updater.ts`, currently:
+## What can only be tested after publishing
 
-```
-https://github.com/Zabepro/ZamuVault/releases/latest/download/update.json
-```
-
-Do one of these:
-
-1. **GitHub Releases (recommended)**: the repository `Zabepro/ZamuVault` already exists. Upload
-   `updates/update.json` and the setup file to a release. `releases/latest/download/<file>` always
-   points at the newest release, so the address above keeps working.
-2. **Another host**: upload the same two files to any HTTPS address (Azure static website, university
-   web space) and change `DEFAULT_UPDATE_FEED` to that address before building.
-
-If the repository name changes, update the constant in `src/server/updater.ts` **and** the default
-`-BaseUrl` in `Publish-Update.ps1`.
-
-## Publishing a new version
-
-```powershell
-# 1. Bump the version in package.json (three parts: 1.6.1) and write the notes.
-notepad package.json
-
-# 2. Build, hash and prepare the two files.
-.\Publish-Update.ps1 `
-  -NotesSw @('Faili mpya zinaonekana haraka zaidi', 'Marekebisho ya usalama') `
-  -NotesEn @('New files appear faster', 'Security fixes')
-
-# 3. Create the release with both files (GitHub CLI shown; the web page works too).
-gh release create v1.6.1 `
-  "updates\ZamuVault-Setup-1.6.1-x64.exe" `
-  "updates\update.json" `
-  --title "ZamuVault 1.6.1" --notes-file "project-notes\release-notes-1.6.1.md"
-
-# Or, without gh: create the release at
-#   https://github.com/Zabepro/ZamuVault/releases/new
-# and attach both files.
-```
-
-The release needs **both** files, and the `sha256` in `update.json` must describe the setup that
-is actually attached: the app downloads the file and refuses it unless the checksum matches. If you
-rebuild the setup after writing the feed, run `Publish-Update.ps1` again before uploading.
-
-Creating the release also creates the tag. The optional GitHub Actions workflow in
-`.github/workflows/release.yml` is **manual** (`Actions → Release → Run workflow` with the tag and the
-notes) on purpose: a tag trigger would build and upload a second, differently hashed setup into the
-same release, and the feed and the asset would no longer match.
-
-Then open ZamuVault → **Settings → App updates → Check for updates**. The left card appears within a
-second, or by itself within 7 seconds of the next launch.
-
-`Publish-Update.ps1` writes `updates\update.json` without a byte order mark, because the app reads it as
-plain UTF-8.
-
-## Trying it on this PC without publishing
-
-```powershell
-.\project-notes\update-demo.ps1
-```
-
-Run `.\project-notes\update-demo.ps1` after a code change. It stops the previous local preview server,
-increments the local `-preview.N` version, runs checks, builds the setup (including the seasonal icon
-during December and January 1–6), writes a local `update.json`, serves it from `127.0.0.1`, and starts
-the installed ZamuVault with `ZAMUVAULT_UPDATE_FEED` pointing at that feed. Nothing is published or
-installed automatically. Press **Update now** to test download, verification, installation and restart
-on this PC. The script also writes `%APPDATA%\ZamuVault\update-preview-feed.txt`, so the installed app
-continues using the local preview channel when opened from its normal shortcut. Remove that one file
-to return this PC to the public GitHub update feed.
-
-After the preview is installed, the app reports its actual version and the same local feed reports it
-as up to date. Close the demo window or press Enter in the script to stop the server.
-
-In a non-interactive terminal, use `.\project-notes\update-demo.ps1 -LeaveServerRunning`. The script
-prints the server PID; stop that specific process with `Stop-Process -Id <PID>` after the preview.
-
-To point a development run at your own feed, set the same variable:
-
-```powershell
-$env:ZAMUVAULT_UPDATE_FEED = 'http://127.0.0.1:9000/update.json'
-npm start
-```
-
-## Store installs
-
-The Microsoft Store package uses the same code, but `process.windowsStore` is true there, so the app
-does not check or download anything. The Settings card explains that Windows keeps it up to date and
-opens the Store page. Store updates are published by submitting a higher package version in Partner
-Center (see `STORE_LISTING.md`).
+The Store answers update checks only for a package it installed itself. The full flow (arrow, panel,
+progress, restart, What's new) can therefore be tested only after 2.0.0 is live and a newer version
+(for example 2.0.1) has been certified. Users who still run 1.6.2 receive 2.0.0 through the Store as
+usual; the in-app flow applies from 2.0.0 on.
 
 ## Troubleshooting
 
-| Message | Cause |
-| --- | --- |
-| No update source is configured | `DEFAULT_UPDATE_FEED` is empty or the version was built without it. |
-| No internet connection, or the update server did not answer | Feed not uploaded yet, wrong repository name, or the PC is offline. |
-| The update information received was not valid | `update.json` is not valid JSON, has no `version`, or its `url` is not HTTPS. |
-| The downloaded file failed its security check | The uploaded setup and the `sha256` in `update.json` do not match. Run `Publish-Update.ps1` again; do not hand-edit the JSON. |
-| The installer could not be downloaded | The file was moved or the release asset name differs from `url`. |
-| The installer could not be started | Windows blocked the setup file, the file was removed from `%TEMP%\ZamuVault-updates`, or the app was installed by another Windows user. |
-| The app does not reopen after installing | The setup was started without `/S --force-run`. Let ZamuVault start it through **Update now**; do not run the downloaded setup by hand. |
+- **No arrow although a version was published:** the Store may need a few hours after certification.
+  **Settings → App updates → Check for updates** asks again.
+- **"Microsoft Store did not respond":** the Store app or its service is busy or signed out; try again
+  later or open the Store once.
+- **No connection:** the panel says so; the next automatic check runs within 6 hours.
+- **The Store dialog was cancelled:** the update stays available; **Update now** asks again.

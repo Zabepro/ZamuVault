@@ -9,9 +9,10 @@ contextBridge.exposeInMainWorld('zamudeskDesktop', Object.freeze({
   openTextFile: kind => ipcRenderer.invoke('zamudesk:file:open-text', kind),
   getUpdateStatus: () => ipcRenderer.invoke('zamudesk:update:status'),
   checkForUpdates: () => ipcRenderer.invoke('zamudesk:update:check'),
-  downloadUpdate: () => ipcRenderer.invoke('zamudesk:update:download'),
   installUpdate: () => ipcRenderer.invoke('zamudesk:update:install'),
-  openStoreUpdates: () => ipcRenderer.invoke('zamudesk:update:store'),
+  markUpdateSeen: () => ipcRenderer.invoke('zamudesk:update:seen'),
+  getDesktopShortcut: () => ipcRenderer.invoke('zamudesk:shortcut:get'),
+  setDesktopShortcut: present => ipcRenderer.invoke('zamudesk:shortcut:set', present),
   onUpdateStatus: listener => {
     const handler = (_event, snapshot) => listener(snapshot);
     ipcRenderer.on('zamudesk:update:status', handler);

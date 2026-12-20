@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { startServer } from '../../server';
-import { hashOwnerPin, isValidPin, verifyOwnerPin } from './ownerPin';
+import { createPinAttemptGuard, hashOwnerPin, isValidPin, verifyOwnerPin } from './ownerPin';
 import { sanitizeSettingsBackup } from './localConfig';
 
 test('owner PIN: hashed with a random salt, never stored or accepted in clear text', () => {
@@ -24,6 +24,23 @@ test('owner PIN: hashed with a random salt, never stored or accepted in clear te
   assert.equal(verifyOwnerPin('1357', first), false);
   assert.equal(verifyOwnerPin('', first), false);
   assert.equal(verifyOwnerPin('2468', null), false);
+});
+
+test('owner PIN: five wrong attempts lock PIN entry for five minutes; a correct PIN resets the count', () => {
+  let clock = 1_000_000;
+  const guard = createPinAttemptGuard({ now: () => clock });
+  for (let attempt = 1; attempt <= 4; attempt += 1) assert.equal(guard.recordFailure(), false);
+  guard.recordSuccess();
+  for (let attempt = 1; attempt <= 4; attempt += 1) assert.equal(guard.recordFailure(), false);
+  assert.equal(guard.lockedFor(), 0);
+  assert.equal(guard.recordFailure(), true);
+  assert.equal(guard.lockedFor(), 5 * 60_000);
+  clock += 4 * 60_000;
+  assert.equal(guard.lockedFor(), 60_000);
+  clock += 60_000;
+  assert.equal(guard.lockedFor(), 0);
+  // After the lock the count starts again from zero.
+  assert.equal(guard.recordFailure(), false);
 });
 
 test('settings backup validation accepts only the ZamuVault v1 format', () => {
@@ -191,6 +208,24 @@ test('owner PIN protects ending a shift and turning monitoring off; settings bac
     const unprotectedState = await historyAfterRemovingPin.json();
     assert.equal(unprotectedState.active, true);
     assert.equal(unprotectedState.shiftHistory.length, 0);
+
+    // Too many wrong PINs lock PIN entry for a while, even for the correct PIN.
+    assert.equal((await call('/api/security/pin', { body: { newPin: '1111' } })).status, 200);
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      const guess = await call('/api/history/clear', { body: { pin: '9999' } });
+      assert.equal(guess.status, 403);
+      assert.equal((await guess.json()).code, 'pinInvalid');
+    }
+    const fifth = await call('/api/history/clear', { body: { pin: '9999' } });
+    assert.equal(fifth.status, 429);
+    const fifthBody = await fifth.json();
+    assert.equal(fifthBody.code, 'pinLocked');
+    assert.ok(fifthBody.retryAfterSeconds > 0 && fifthBody.retryAfterSeconds <= 300);
+    const correctWhileLocked = await call('/api/history/clear', { body: { pin: '1111' } });
+    assert.equal(correctWhileLocked.status, 429);
+    const changeWhileLocked = await call('/api/security/pin', { body: { newPin: '2222', currentPin: '1111' } });
+    assert.equal(changeWhileLocked.status, 400);
+    assert.equal((await changeWhileLocked.json()).code, 'pinLocked');
   } finally {
     local.close();
     await fs.rm(directory, { recursive: true, force: true }).catch(() => {});

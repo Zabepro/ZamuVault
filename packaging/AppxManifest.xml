@@ -2,7 +2,8 @@
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-         IgnorableNamespaces="uap rescap">
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         IgnorableNamespaces="uap rescap desktop">
     <Identity Name="ZamuDesk.Validation" Publisher="CN=ZamuDesk Validation" Version="1.0.0.0" ProcessorArchitecture="x64" />
     <Properties>
         <DisplayName>ZamuVault</DisplayName>
@@ -17,7 +18,7 @@
         <Resource Language="en" />
     </Resources>
     <Applications>
-        <Application Id="ZamuDesk" Executable="ZamuDesk.exe" EntryPoint="Windows.FullTrustApplication">
+        <Application Id="ZamuDesk" Executable="ZamuVault.exe" EntryPoint="Windows.FullTrustApplication">
             <uap:VisualElements DisplayName="ZamuVault" Description="Usimamizi wa zamu kwenye kompyuta inayotumiwa kwa pamoja."
                                 BackgroundColor="#1B2A86" Square44x44Logo="Assets\Square44x44Logo.png"
                                 Square150x150Logo="Assets\Square150x150Logo.png">
@@ -31,6 +32,15 @@
                     </uap:ShowNameOnTiles>
                 </uap:DefaultTile>
             </uap:VisualElements>
+            <Extensions>
+                <!-- "Open ZamuVault when Windows starts" (Settings). Off until the owner turns it on;
+                     the helper then opens ZamuVault in the notification area. -->
+                <desktop:Extension Category="windows.startupTask"
+                                   Executable="resources\helper\ZamuVault.StoreUpdate.exe"
+                                   EntryPoint="Windows.FullTrustApplication">
+                    <desktop:StartupTask TaskId="ZamuVaultStartup" Enabled="false" DisplayName="ZamuVault" />
+                </desktop:Extension>
+            </Extensions>
         </Application>
     </Applications>
     <Capabilities>

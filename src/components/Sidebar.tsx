@@ -15,7 +15,7 @@ import { formatElapsed } from '../shared/format';
 import type { Dictionary } from '../shared/i18n';
 import type { NavSection } from '../shared/types';
 import { BrandMark } from './BrandMark';
-import { UpdateCard } from './UpdateCard';
+import { UpdateButton } from './UpdateButton';
 
 interface SidebarProps {
   dict: Dictionary;
@@ -86,7 +86,8 @@ export function Sidebar({
     <aside className="z-20 flex w-full shrink-0 flex-col border-b border-line bg-surface lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:border-b-0 lg:border-r">
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
         <BrandMark size={42} />
-        <span className="min-w-0 text-[17px] font-bold tracking-tight text-ink">{dict.appName}</span>
+        <span className="min-w-0 flex-1 truncate text-[17px] font-bold tracking-tight text-ink">{dict.appName}</span>
+        <UpdateButton dict={dict} onOpen={onOpenUpdates} className="lg:hidden" />
       </div>
 
       <div className="mx-4 mb-4 hidden rounded-xl border border-line bg-surface-2 p-3.5 lg:block">
@@ -151,12 +152,13 @@ export function Sidebar({
         ))}
       </nav>
 
-      <UpdateCard dict={dict} onOpenSettings={onOpenUpdates} />
-
-      <p className="hidden items-center gap-2 border-t border-line px-5 py-3.5 text-xs text-ink-3 lg:flex">
-        <ShieldCheck size={14} aria-hidden="true" className="text-ok" />
-        {dict.ui.dataLocal}
-      </p>
+      <div className="hidden items-center gap-2 border-t border-line py-2.5 pr-3 pl-5 lg:flex">
+        <p className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-xs text-ink-3">
+          <ShieldCheck size={14} aria-hidden="true" className="shrink-0 text-ok" />
+          <span className="truncate">{dict.ui.dataLocal}</span>
+        </p>
+        <UpdateButton dict={dict} onOpen={onOpenUpdates} />
+      </div>
     </aside>
   );
 }

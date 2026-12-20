@@ -20,7 +20,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ApiError, api, errorText } from '../client/api';
 import type { Dictionary } from '../shared/i18n';
 import type {
@@ -33,11 +33,13 @@ import type {
   WatchedFolder,
 } from '../shared/types';
 import { SectionHeader, Switch } from './ui';
+import { PinInput } from './PinInput';
 import { UpdateSection } from './UpdateSection';
 
 interface SettingsPanelProps {
   dict: Dictionary;
   version: string;
+  onOpenUpdates: () => void;
   lang: Language;
   onChangeLang: (language: Language) => void;
   themeMode: ThemeMode;
@@ -137,6 +139,7 @@ export function SettingsPanel({
   onSetOwnerPin,
   onRemoveOwnerPin,
   onImportSettings,
+  onOpenUpdates,
   busy,
 }: SettingsPanelProps) {
   const [folderPath, setFolderPath] = useState('');
@@ -153,9 +156,27 @@ export function SettingsPanel({
   const backupFileInput = useRef<HTMLInputElement>(null);
   const s = dict.settings;
   const t = dict.ui;
+  // Desktop shortcut of the Store install; null hides the row (development run or preview).
+  const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);
+  const [shortcutBusy, setShortcutBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void window.zamudeskDesktop?.getDesktopShortcut?.()
+      .then((exists) => { if (active) setDesktopShortcut(exists ?? null); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const changeDesktopShortcut = async (present: boolean) => {
+    setShortcutBusy(true);
+    try {
+      const exists = await window.zamudeskDesktop?.setDesktopShortcut?.(present);
+      if (typeof exists === 'boolean') setDesktopShortcut(exists);
+    } finally {
+      setShortcutBusy(false);
+    }
+  };
   const p = dict.pin;
   const u = dict.updates;
-  const digits = (value: string) => value.replace(/\D/g, '').slice(0, 8);
   const actionErrorText = (error: unknown) =>
     error instanceof ApiError ? errorText(error, dict.errors) : dict.errors.generic;
 
@@ -499,59 +520,32 @@ export function SettingsPanel({
               <span className="zv-badge" data-tone={ownerSecurity.pinEnabled ? 'ok' : 'neutral'}>
                 {ownerSecurity.pinEnabled ? p.stateOn : p.stateOff}
               </span>
-              <span className="text-xs text-ink-3">{p.hint}</span>
+              <span className="text-xs text-ink-3">{p.hint} {p.lockoutNote}</span>
             </div>
-            <form onSubmit={handleSubmitPin} className="mt-4 grid gap-3 @2xl:grid-cols-3">
+            <form onSubmit={handleSubmitPin} className="mt-4 space-y-3.5">
               {ownerSecurity.pinEnabled && (
-                <div>
-                  <label htmlFor="pin-current" className="mb-1.5 block text-xs font-semibold text-ink-2">{p.currentLabel}</label>
-                  <input
-                    id="pin-current"
-                    type="password"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    maxLength={8}
-                    value={currentPin}
-                    onChange={(event) => setCurrentPin(digits(event.target.value))}
-                    className="zv-input w-full font-mono tracking-[0.3em] tabular-nums"
-                  />
+                <div className="flex flex-col gap-1.5 @xl:flex-row @xl:items-center @xl:gap-4">
+                  <label htmlFor="pin-current" className="text-xs font-semibold text-ink-2 @xl:w-36 @xl:shrink-0">{p.currentLabel}</label>
+                  <PinInput id="pin-current" label={p.currentLabel} value={currentPin} onChange={setCurrentPin} showLabel={p.showPin} hideLabel={p.hidePin} disabled={busy} />
                 </div>
               )}
-              <div>
-                <label htmlFor="pin-new" className="mb-1.5 block text-xs font-semibold text-ink-2">{p.newLabel}</label>
-                <input
-                  id="pin-new"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={8}
-                  value={newPin}
-                  onChange={(event) => setNewPin(digits(event.target.value))}
-                  className="zv-input w-full font-mono tracking-[0.3em] tabular-nums"
-                />
+              <div className="flex flex-col gap-1.5 @xl:flex-row @xl:items-center @xl:gap-4">
+                <label htmlFor="pin-new" className="text-xs font-semibold text-ink-2 @xl:w-36 @xl:shrink-0">{p.newLabel}</label>
+                <PinInput id="pin-new" label={p.newLabel} value={newPin} onChange={setNewPin} showLabel={p.showPin} hideLabel={p.hidePin} disabled={busy} />
               </div>
-              <div>
-                <label htmlFor="pin-confirm" className="mb-1.5 block text-xs font-semibold text-ink-2">{p.confirmLabel}</label>
-                <input
-                  id="pin-confirm"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={8}
-                  value={confirmPin}
-                  onChange={(event) => setConfirmPin(digits(event.target.value))}
-                  className="zv-input w-full font-mono tracking-[0.3em] tabular-nums"
-                />
+              <div className="flex flex-col gap-1.5 @xl:flex-row @xl:items-center @xl:gap-4">
+                <label htmlFor="pin-confirm" className="text-xs font-semibold text-ink-2 @xl:w-36 @xl:shrink-0">{p.confirmLabel}</label>
+                <PinInput id="pin-confirm" label={p.confirmLabel} value={confirmPin} onChange={setConfirmPin} showLabel={p.showPin} hideLabel={p.hidePin} disabled={busy} />
               </div>
-              <div className="flex flex-wrap items-center gap-2 @2xl:col-span-3">
-                <button type="submit" disabled={busy || !newPin || !confirmPin} className="zv-btn-primary">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button type="submit" disabled={busy || newPin.length < 4 || confirmPin.length < 4} className="zv-btn-primary">
                   <Lock size={16} aria-hidden="true" />
                   {ownerSecurity.pinEnabled ? p.changeBtn : p.setBtn}
                 </button>
                 {ownerSecurity.pinEnabled && (
                   <button
                     type="button"
-                    disabled={busy || !currentPin}
+                    disabled={busy || currentPin.length < 4}
                     onClick={() => void handleRemovePin()}
                     className="zv-btn zv-text-danger"
                   >
@@ -586,6 +580,20 @@ export function SettingsPanel({
                   />
                 }
               />
+              {desktopShortcut !== null && (
+                <SettingRow
+                  title={t.desktopShortcutLabel}
+                  hint={t.desktopShortcutHint}
+                  control={
+                    <Switch
+                      checked={desktopShortcut}
+                      label={t.desktopShortcutLabel}
+                      disabled={shortcutBusy}
+                      onChange={(present) => void changeDesktopShortcut(present)}
+                    />
+                  }
+                />
+              )}
             </div>
           </SettingsSection>
 
@@ -665,7 +673,7 @@ export function SettingsPanel({
             )}
           </SettingsSection>
 
-          <UpdateSection dict={dict} lang={lang} version={version} />
+          <UpdateSection dict={dict} lang={lang} version={version} onOpenUpdates={onOpenUpdates} />
 
           <SettingsSection id="settings-about" icon={Info} title={s.aboutTitle} description={t.aboutDesc}>
             <dl className="grid gap-3 text-sm @xl:grid-cols-2">

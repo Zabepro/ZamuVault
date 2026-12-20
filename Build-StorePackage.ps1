@@ -63,20 +63,77 @@ $release = Join-Path $root 'release'
 $stage = Join-Path $release ('msix-stage-' + [guid]::NewGuid().ToString('N'))
 $pending = Join-Path $release ('msix-pending-' + [guid]::NewGuid().ToString('N') + '.msix')
 $suffix = if ($ValidationOnly) { '-validation' } else { '' }
-$package = Join-Path $release "ZamuDesk-$version-x64$suffix.msix"
+$package = Join-Path $release "ZamuVault-$version-x64$suffix.msix"
+# The executable is renamed; the Application Id in the manifest stays ZamuDesk so the Store keeps
+# treating 2.x as the same app (same pins, settings and update history).
+$exeName = 'ZamuVault.exe'
+$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+$csc = Join-Path $framework 'csc.exe'
+if (!(Test-Path -LiteralPath $csc -PathType Leaf)) { throw 'The .NET Framework 4 compiler (csc.exe) that ships with Windows was not found.' }
+# Chromium interface languages that ZamuVault needs; en-US is Chromium's own fallback.
+$keepLocales = @('en-US.pak', 'en-GB.pak', 'sw.pak')
 
 Push-Location -LiteralPath $root
 try {
     npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw 'The production build failed.' }
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
-    Get-ChildItem -LiteralPath $runtime -Force | Copy-Item -Destination $stage -Recurse
-    Rename-Item -LiteralPath (Join-Path $stage 'electron.exe') -NewName 'ZamuDesk.exe'
-    $appRoot = Join-Path $stage 'resources\app'
+    # The Electron runtime, without its demo app, log files or unused interface languages.
+    Get-ChildItem -LiteralPath $runtime -Force |
+        Where-Object { $_.Name -notin @('resources', 'locales') -and $_.Extension -ne '.log' } |
+        Copy-Item -Destination $stage -Recurse
+    $stageLocales = Join-Path $stage 'locales'
+    New-Item -ItemType Directory -Path $stageLocales -Force | Out-Null
+    foreach ($locale in $keepLocales) {
+        Copy-Item -LiteralPath (Join-Path $runtime "locales\$locale") -Destination $stageLocales
+    }
+    Rename-Item -LiteralPath (Join-Path $stage 'electron.exe') -NewName $exeName
+
+    $rcedit = Join-Path $root 'node_modules\rcedit\bin\rcedit-x64.exe'
+    if (Test-Path -LiteralPath $rcedit -PathType Leaf) {
+        & $rcedit (Join-Path $stage $exeName) --set-icon (Join-Path $root 'packaging\Assets\ZamuVault.ico') `
+            --set-version-string FileDescription 'ZamuVault' --set-version-string ProductName 'ZamuVault' `
+            --set-version-string CompanyName 'ZamuVault' --set-version-string OriginalFilename $exeName `
+            --set-version-string InternalName 'ZamuVault' --set-version-string LegalCopyright 'Copyright (c) ZamuVault' `
+            --set-file-version "$version.0" --set-product-version "$version.0"
+        if ($LASTEXITCODE -ne 0) { throw 'rcedit could not set the ZamuVault name and icon on the executable.' }
+    } else {
+        Write-Warning 'rcedit is not installed (npm install): the executable keeps the Electron name and icon in its file properties.'
+    }
+
+    $resources = Join-Path $stage 'resources'
+    $appRoot = Join-Path $resources 'app'
     New-Item -ItemType Directory -Path $appRoot -Force | Out-Null
-    foreach ($name in 'electron-main.cjs', 'preload.cjs', 'package.json', 'dist') {
+    foreach ($name in 'electron-main.cjs', 'preload.cjs', 'store-updates.cjs', 'dist') {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $appRoot -Recurse
     }
+    # Only what Electron reads at run time: no scripts, dependency lists or development settings.
+    $sourcePackage = Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json
+    [ordered]@{
+        name = $sourcePackage.name
+        productName = $sourcePackage.productName
+        version = $sourcePackage.version
+        description = $sourcePackage.description
+        author = $sourcePackage.author
+        main = $sourcePackage.main
+    } | ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText((Join-Path $appRoot 'package.json'), $_, [Text.UTF8Encoding]::new($false)) }
+    Get-ChildItem -LiteralPath (Join-Path $appRoot 'dist') -Recurse -Filter '*.map' | Remove-Item
+
+    # The small Microsoft Store update helper (Windows.Services.Store), built with the C# compiler
+    # that is part of Windows, so it needs no extra runtime.
+    $helperDirectory = Join-Path $resources 'helper'
+    New-Item -ItemType Directory -Path $helperDirectory -Force | Out-Null
+    $winmd = Join-Path $env:WINDIR 'System32\WinMetadata'
+    & $csc -nologo -optimize+ -platform:x64 -target:exe `
+        "-out:$(Join-Path $helperDirectory 'ZamuVault.StoreUpdate.exe')" `
+        "-r:$(Join-Path $framework 'System.Runtime.dll')" `
+        "-r:$(Join-Path $framework 'System.Runtime.InteropServices.WindowsRuntime.dll')" `
+        "-r:$(Join-Path $winmd 'Windows.Foundation.winmd')" `
+        "-r:$(Join-Path $winmd 'Windows.Services.winmd')" `
+        "-r:$(Join-Path $winmd 'Windows.ApplicationModel.winmd')" `
+        (Join-Path $root 'packaging\store-helper\StoreUpdate.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'The Store update helper did not compile.' }
+
     $runtimeAssetDirectory = Join-Path $appRoot 'packaging\Assets'
     New-Item -ItemType Directory -Path $runtimeAssetDirectory -Force | Out-Null
     foreach ($asset in 'ZamuVault.png', 'ZamuVault.ico', 'ZamuVault-Holiday.png', 'ZamuVault-Holiday.ico') {
@@ -98,12 +155,18 @@ try {
     }
 
     $manifest.Package.Identity.SetAttribute('Version', "$version.0")
+    $manifest.Package.Applications.Application.SetAttribute('Executable', $exeName)
     if (!$ValidationOnly) {
         $manifest.Package.Identity.SetAttribute('Name', $PackageName)
         $manifest.Package.Identity.SetAttribute('Publisher', $Publisher)
         $manifest.Package.Properties.PublisherDisplayName = $PublisherDisplayName
     }
     $manifest.Save((Join-Path $stage 'AppxManifest.xml'))
+
+    # Nothing from development may end up in the package.
+    $leftovers = Get-ChildItem -LiteralPath $stage -Recurse -Force -File |
+        Where-Object { $_.Extension -in @('.log', '.map', '.ts', '.tsx', '.pdb') -or $_.Name -in @('default_app.asar', '.env', 'debug.log') }
+    if ($leftovers) { throw "Development files found in the package: $($leftovers.FullName -join ', ')" }
     & $MakeAppxPath pack /d $stage /p $pending /o
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $pending -PathType Leaf)) { throw 'MakeAppx failed.' }
 

@@ -218,6 +218,7 @@ export type ActionErrorCode =
   | 'pinRequired'
   | 'pinInvalid'
   | 'pinFormat'
+  | 'pinLocked'
   | 'backupInvalid'
   | 'generic';
 

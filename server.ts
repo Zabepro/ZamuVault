@@ -8,7 +8,7 @@ import {
   readActiveShift, readConfig, sanitizeSettingsBackup, shiftFileFor, writeActiveShift, writeConfig,
   type OwnerPinRecord, type StoredShift,
 } from './src/server/localConfig';
-import { hashOwnerPin, isValidPin, verifyOwnerPin } from './src/server/ownerPin';
+import { createPinAttemptGuard, hashOwnerPin, isValidPin, verifyOwnerPin } from './src/server/ownerPin';
 import {
   classifyInstallerExtension,
   isPathInsideRoots,
@@ -31,16 +31,6 @@ import {
 } from './src/server/windowsHost';
 export { resolveWindowsDownloads };
 export { createToastQueue, toastActions, toastFor } from './src/server/toasts';
-export {
-  DEFAULT_UPDATE_FEED,
-  UpdateError,
-  compareVersions,
-  createUpdater,
-  isNewerVersion,
-  normalizeManifest,
-  parseVersion,
-} from './src/server/updater';
-export type { UpdateNotes, UpdatePhase, UpdateSnapshot } from './src/server/updater';
 import type {
   ActionErrorCode,
   ActionResult,
@@ -187,6 +177,7 @@ class ShiftManager {
 
   private browserAutoDetect = false;
   private ownerPin: OwnerPinRecord | null = null;
+  private readonly pinGuard = createPinAttemptGuard();
   private clearedBrowserSessionIds = new Set<string>();
   private cachedBrowsers: BrowserMonitorState = {
     autoDetectEnabled: true,
@@ -386,17 +377,34 @@ class ShiftManager {
     return folder ? { ...folder } : undefined;
   }
 
-  /** 'ok' when the action is allowed; 'missing' or 'wrong' when the owner PIN is needed. */
-  public checkOwnerPin(pin: unknown): 'ok' | 'missing' | 'wrong' {
+  /** Checks a PIN against the stored one, counting wrong attempts (see createPinAttemptGuard). */
+  private verifyPinAttempt(pin: unknown): 'ok' | 'wrong' | 'locked' {
+    if (this.pinGuard.lockedFor() > 0) return 'locked';
+    if (verifyOwnerPin(pin, this.ownerPin)) {
+      this.pinGuard.recordSuccess();
+      return 'ok';
+    }
+    return this.pinGuard.recordFailure() ? 'locked' : 'wrong';
+  }
+
+  /** Seconds left of a PIN lock after too many wrong attempts; 0 when PIN entry is allowed. */
+  public pinLockSeconds(): number {
+    return Math.ceil(this.pinGuard.lockedFor() / 1000);
+  }
+
+  /** 'ok' when the action is allowed; 'missing', 'wrong' or 'locked' when the owner PIN is needed. */
+  public checkOwnerPin(pin: unknown): 'ok' | 'missing' | 'wrong' | 'locked' {
     if (!this.ownerPin) return 'ok';
-    if (typeof pin !== 'string' || pin.length === 0) return 'missing';
-    return verifyOwnerPin(pin, this.ownerPin) ? 'ok' : 'wrong';
+    if (typeof pin !== 'string' || pin.length === 0) return this.pinGuard.lockedFor() > 0 ? 'locked' : 'missing';
+    return this.verifyPinAttempt(pin);
   }
 
   public setOwnerPin(newPin: unknown, currentPin: unknown): ActionResult {
     if (!isValidPin(newPin)) return failure('pinFormat', 'Use 4 to 8 digits for the owner PIN.');
-    if (this.ownerPin && !verifyOwnerPin(currentPin, this.ownerPin)) {
-      return failure('pinInvalid', 'The current owner PIN is incorrect.');
+    if (this.ownerPin) {
+      const check = this.verifyPinAttempt(currentPin);
+      if (check === 'locked') return failure('pinLocked', 'Too many wrong PIN attempts. Try again later.');
+      if (check === 'wrong') return failure('pinInvalid', 'The current owner PIN is incorrect.');
     }
     this.ownerPin = hashOwnerPin(newPin);
     this.saveConfig();
@@ -405,9 +413,9 @@ class ShiftManager {
 
   public removeOwnerPin(currentPin: unknown): ActionResult {
     if (!this.ownerPin) return { ok: true };
-    if (!verifyOwnerPin(currentPin, this.ownerPin)) {
-      return failure('pinInvalid', 'The current owner PIN is incorrect.');
-    }
+    const check = this.verifyPinAttempt(currentPin);
+    if (check === 'locked') return failure('pinLocked', 'Too many wrong PIN attempts. Try again later.');
+    if (check === 'wrong') return failure('pinInvalid', 'The current owner PIN is incorrect.');
     this.ownerPin = null;
     this.saveConfig();
     return { ok: true };
@@ -1408,6 +1416,14 @@ export async function startServer(host: DesktopHost) {
   const requireOwnerPin = (req: express.Request, res: express.Response): boolean => {
     const gate = manager.checkOwnerPin(req.body?.pin);
     if (gate === 'ok') return true;
+    if (gate === 'locked') {
+      res.status(429).json({
+        error: 'Too many wrong PIN attempts. Try again later.',
+        code: 'pinLocked',
+        retryAfterSeconds: manager.pinLockSeconds(),
+      });
+      return false;
+    }
     res.status(403).json({
       error: gate === 'missing' ? 'Owner PIN required.' : 'Owner PIN incorrect.',
       code: gate === 'missing' ? 'pinRequired' : 'pinInvalid',

@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Shield,
   Snowflake,
+  Sparkles,
   TimerReset,
   type LucideIcon,
 } from 'lucide-react';
@@ -299,6 +300,12 @@ export function OverviewPanel({
                   ? fill(t.heroStarted, { time: timeFormat.format(new Date(state.startedAt)) })
                   : dict.shiftStatus.standby}
               </span>
+              {isHolidaySeason(new Date()) && (
+                <span className="zv-holiday-chip">
+                  <Sparkles size={13} aria-hidden="true" />
+                  {t.holidayGreeting}
+                </span>
+              )}
             </div>
             <div className="space-y-2">
               <h2 id="home-status" className="text-[28px] leading-tight font-bold tracking-tight text-balance sm:text-[34px]">

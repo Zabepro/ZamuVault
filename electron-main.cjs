@@ -1,8 +1,8 @@
 const { app, BrowserWindow, ipcMain, shell, powerMonitor, session, nativeImage, nativeTheme, Menu, Tray, Notification, dialog } = require('electron');
 const { randomBytes } = require('node:crypto');
-const { spawn } = require('node:child_process');
 const { constants, copyFileSync, existsSync, readFileSync, mkdirSync, statSync, writeFileSync, renameSync } = require('node:fs');
 const path = require('node:path');
+const { createStoreShortcut, createStoreStartup, createStoreUpdater } = require('./store-updates.cjs');
 
 const displayName = 'ZamuVault';
 app.setName(displayName);
@@ -14,8 +14,8 @@ const appData = app.getPath('appData');
 // touch the settings, history or running shift of the installed ZamuVault.
 const dataOverride = !app.isPackaged && process.env.ZAMUVAULT_DATA_DIR ? path.resolve(process.env.ZAMUVAULT_DATA_DIR) : null;
 const userData = dataOverride ?? path.join(appData, displayName);
-// Must match `appId` in electron-builder.yml: Windows takes the taskbar icon and notification
-// identity from the Start menu shortcut that carries this ID.
+// Taskbar grouping and notification identity. Kept unchanged since the first release, so pinned
+// icons and notification settings that users already have keep working.
 app.setAppUserModelId('com.zamuvault.desktop');
 let window;
 let tray;
@@ -32,16 +32,44 @@ let pendingActions = [];
 let appContentReady = false;
 let windowReadyToShow = false;
 let windowShowPending = false;
-// Microsoft Store installs are updated by Windows, so the in-app downloader stays off there.
-// The Product ID is the ZamuDesk product in Partner Center (the store listing is named ZamuVault).
+// ZamuVault ships through the Microsoft Store only. Updates are started inside the app and carried
+// out by the Store (see store-updates.cjs); outside a Store install only the version is shown.
 const storeManaged = process.windowsStore === true;
-const storeProductId = '9PJ2RTB3QJDJ';
+const storeHelper = path.join(process.resourcesPath, 'helper', 'ZamuVault.StoreUpdate.exe');
 let updates;
 let updateTimer;
 let updateNotified = null;
-let installLaunchPending = false;
-// The NSIS installer starts the new version with --updated after replacing the files.
-const justUpdated = process.argv.includes('--updated');
+// Version that ran before this launch, when it differs: the interface shows what is new once.
+let updatedFrom = null;
+
+function compareVersions(a, b) {
+  const left = String(a).split('.').map(Number);
+  const right = String(b).split('.').map(Number);
+  for (let index = 0; index < 3; index += 1) {
+    const difference = (left[index] || 0) - (right[index] || 0);
+    if (difference !== 0) return Math.sign(difference);
+  }
+  return 0;
+}
+
+// Remembers the installed version between launches. Installs from before 2.0.0 did not write this
+// file; an existing setup (welcome screen already seen) is then treated as an update.
+function trackVersion(file, onboardingDone) {
+  const current = app.getVersion();
+  let previous = null;
+  try {
+    previous = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).lastVersion ?? null;
+  } catch { previous = onboardingDone ? 'earlier' : null; }
+  if (previous && previous !== current && (previous === 'earlier' || compareVersions(current, previous) > 0)) {
+    updatedFrom = previous;
+  }
+  if (previous !== current) {
+    try {
+      writeFileSync(file + '.tmp', JSON.stringify({ lastVersion: current }), 'utf8');
+      renameSync(file + '.tmp', file);
+    } catch (error) { console.error('Could not save the version:', error); }
+  }
+}
 
 function showWindow() {
   if (!window || window.isDestroyed()) return;
@@ -54,68 +82,6 @@ function showWindow() {
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
-}
-
-function getUpdateFeedUrl(defaultFeed) {
-  const environmentFeed = (process.env.ZAMUVAULT_UPDATE_FEED || '').trim();
-  if (environmentFeed) return environmentFeed;
-
-  const previewFeedPath = path.join(userData, 'update-preview-feed.txt');
-  if (!existsSync(previewFeedPath)) return defaultFeed;
-
-  try {
-    const previewFeed = readFileSync(previewFeedPath, 'utf8').trim();
-    const parsed = new URL(previewFeed);
-    if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(parsed.hostname)) {
-      throw new Error('A local preview feed must use HTTP on 127.0.0.1 or localhost.');
-    }
-    return parsed.href;
-  } catch (error) {
-    console.error('The local update preview feed is invalid:', error);
-    return '';
-  }
-}
-
-function launchUpdateInstaller() {
-  if (installLaunchPending) return true;
-  const installer = updates?.getInstallerPath();
-  if (!installer || !existsSync(installer)) {
-    updates?.markInstallFailed('The verified installer is no longer available.');
-    return false;
-  }
-
-  const status = updates.markInstalling();
-  if (status.phase !== 'installing') return false;
-  installLaunchPending = true;
-
-  // Keep the completed progress and processing state visible before Windows takes over.
-  setTimeout(() => {
-    try {
-      // Keep the NSIS wizard visible so the user can inspect installation details. The finish
-      // page reopens ZamuVault because it was running before the update started.
-      const child = spawn(installer, ['--updated', '--force-run', '/ZamuVaultWasRunning=1'], {
-        detached: true,
-        stdio: 'ignore',
-      });
-      child.once('error', error => {
-        console.error('Could not start the update:', error);
-        installLaunchPending = false;
-        quitting = false;
-        updates.markInstallFailed(error.message);
-      });
-      child.once('spawn', () => {
-        quitting = true;
-        setTimeout(() => app.quit(), 400);
-      });
-      child.unref();
-    } catch (error) {
-      console.error('Could not start the update:', error);
-      installLaunchPending = false;
-      quitting = false;
-      updates.markInstallFailed(error instanceof Error ? error.message : String(error));
-    }
-  }, 900);
-  return true;
 }
 
 function dispatchAction(action) {
@@ -234,7 +200,7 @@ async function start() {
   if (process.platform !== 'win32') {
     throw new Error(displayName + ' requires Windows 10 or Windows 11.');
   }
-  const { createToastQueue, createUpdater, DEFAULT_UPDATE_FEED, resolveWindowsDownloads, startServer, toastActions, toastFor } = require('./dist/server.cjs');
+  const { createToastQueue, resolveWindowsDownloads, startServer, toastActions, toastFor } = require('./dist/server.cjs');
   const downloads = await resolveWindowsDownloads(app.getPath('downloads'));
   // Import old preferences once without overwriting settings written by ZamuVault.
   const legacyData = path.join(appData, 'ZamuDesk');
@@ -253,6 +219,7 @@ async function start() {
   const icon = nativeImage.createFromPath(path.join(__dirname, 'packaging', 'Assets', iconName));
   const windowIcon = nativeImage.createFromPath(path.join(__dirname, 'packaging', 'Assets', windowIconName));
   appearance = readAppearance(appearanceFile);
+  trackVersion(path.join(userData, 'version.json'), appearance.onboardingDone);
   // Windows notifications: events seconds apart become one toast (see src/server/toasts.ts).
   toasts = createToastQueue(items => {
     if (!Notification.isSupported()) return;
@@ -282,6 +249,20 @@ async function start() {
     message.show();
   });
 
+  // Store package: "open at sign-in" is the package's startup task (see store-updates.cjs).
+  const storeStartup = storeManaged && existsSync(storeHelper) ? createStoreStartup({ helperPath: storeHelper }) : null;
+  if (storeStartup) {
+    // Up to 1.6.2 the setting was a Run entry, which Windows keeps inside the package and never runs.
+    // Carry the owner's choice over to the startup task once, then remove the old entry.
+    try {
+      if (app.getLoginItemSettings({ args: startup }).openAtLogin) {
+        if (storeStartup.state() === 'Disabled') storeStartup.setEnabled(true);
+        app.setLoginItemSettings({ openAtLogin: false, args: startup });
+      }
+    } catch (error) {
+      console.error('Could not move the sign-in setting to the startup task:', error);
+    }
+  }
   service = await startServer({
     configFile: path.join(userData, 'config.json'),
     rendererDirectory: path.join(__dirname, 'dist', 'renderer'),
@@ -294,8 +275,11 @@ async function start() {
     idleSeconds: () => powerMonitor.getSystemIdleTime(),
     trashItem: file => shell.trashItem(file),
     openInstalledApps: () => shell.openExternal('ms-settings:appsfeatures'),
-    applyStartup: enabled => app.setLoginItemSettings({ openAtLogin: enabled, args: startup }),
-    startupEnabled: () => app.getLoginItemSettings({ args: startup }).openAtLogin,
+    applyStartup: enabled => {
+      if (storeStartup) storeStartup.setEnabled(enabled);
+      else app.setLoginItemSettings({ openAtLogin: enabled, args: startup });
+    },
+    startupEnabled: () => (storeStartup ? storeStartup.isEnabled() : app.getLoginItemSettings({ args: startup }).openAtLogin),
     onWarning: visible => {
       if (!window || window.isDestroyed()) return;
       window.setAlwaysOnTop(visible);
@@ -306,44 +290,46 @@ async function start() {
 
   if (process.argv.includes('--resume-downloads')) service.resumeDownloads();
 
-  // In-app updates. The feed is a small static JSON file; ZAMUVAULT_UPDATE_FEED points the app at
-  // another one during development (see project-notes/UPDATES.md).
+  // In-app updates through the Microsoft Store (store-updates.cjs).
+  const updateSupported = storeManaged && existsSync(storeHelper);
+  const currentUpdate = () => ({ ...updates.getSnapshot(), supported: updateSupported, updatedFrom });
   const notifyUpdateAvailable = snapshot => {
-    if (storeManaged || !snapshot.latestVersion || updateNotified === snapshot.latestVersion) return;
-    if (!Notification.isSupported()) return;
-    updateNotified = snapshot.latestVersion;
+    const key = snapshot.latestVersion || 'update';
+    if (updateNotified === key || !Notification.isSupported()) return;
+    // The window already shows the update icon; the notification is for a hidden or tray window.
+    if (window && !window.isDestroyed() && window.isVisible() && window.isFocused()) return;
+    updateNotified = key;
     const sw = appearance.lang === 'sw';
+    const version = snapshot.latestVersion ? ' ' + snapshot.latestVersion : '';
     const message = new Notification({
-      title: sw
-        ? `Sasisho ${snapshot.latestVersion} linapatikana`
-        : `Update ${snapshot.latestVersion} is available`,
+      title: sw ? `ZamuVault${version} iko tayari` : `ZamuVault${version} is ready`,
       body: sw
-        ? 'Fungua ZamuVault kusakinisha toleo jipya. Zamu inayoendelea itaendelea baada ya sasisho.'
-        : 'Open ZamuVault to install it. A running shift continues after the update.',
+        ? 'Bonyeza kusasisha. Zamu inayoendelea itaendelea baada ya sasisho.'
+        : 'Click to update. A running shift continues after the update.',
       icon,
       silent: true,
     });
     message.on('click', () => dispatchAction('open-updates'));
     message.show();
   };
-
-  updates = createUpdater({
+  updates = createStoreUpdater({
+    helperPath: storeHelper,
     currentVersion: app.getVersion(),
-    feedUrl: getUpdateFeedUrl(DEFAULT_UPDATE_FEED),
-    downloadDirectory: path.join(app.getPath('temp'), 'ZamuVault-updates'),
+    supported: updateSupported,
+    // The Store's consent dialog needs the app window as its parent.
+    getWindowHandle: () => {
+      if (!window || window.isDestroyed()) return '0';
+      const handle = window.getNativeWindowHandle();
+      return handle.length >= 8 ? handle.readBigUInt64LE(0).toString() : String(handle.readUInt32LE(0));
+    },
     onChange: snapshot => {
       if (window && !window.isDestroyed()) {
-        window.webContents.send('zamudesk:update:status', {
-          ...snapshot,
-          managedByStore: storeManaged,
-          justUpdated,
-        });
+        window.webContents.send('zamudesk:update:status', { ...snapshot, supported: updateSupported, updatedFrom });
       }
       if (snapshot.phase === 'available') notifyUpdateAvailable(snapshot);
+      if (snapshot.phase === 'restarting') quitting = true;
     },
   });
-  updates.cleanup(null);
-  const currentUpdate = () => ({ ...updates.getSnapshot(), managedByStore: storeManaged, justUpdated });
 
   const profile = session.fromPartition('zamudesk-desktop');
   profile.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -419,36 +405,37 @@ async function start() {
     }
   });
 
-  // In-app updates. Store installs do not use this: Windows updates them from the Microsoft Store.
+  // Updates: status, a manual check, and the install (progress arrives through update:status).
   ipcMain.handle('zamudesk:update:status', event => (isLocalSender(event) ? currentUpdate() : null));
 
   ipcMain.handle('zamudesk:update:check', async event => {
     if (!isLocalSender(event)) return null;
-    if (!storeManaged) await updates.check();
+    await updates.check();
     return currentUpdate();
   });
 
-  ipcMain.handle('zamudesk:update:download', async event => {
+  ipcMain.handle('zamudesk:update:install', event => {
     if (!isLocalSender(event)) return null;
-    if (!storeManaged) {
-      const downloaded = await updates.download();
-      if (downloaded.phase === 'ready') launchUpdateInstaller();
-    }
+    void updates.install();
     return currentUpdate();
   });
 
-  ipcMain.handle('zamudesk:update:install', async event => {
-    if (!isLocalSender(event)) return { ok: false, managedByStore: storeManaged };
-    if (storeManaged || !launchUpdateInstaller()) {
-      return { ok: false, managedByStore: storeManaged };
-    }
-    return { ok: true, managedByStore: storeManaged };
+  // Desktop shortcut (Store install only): null means the option is not offered.
+  const storeShortcut = updateSupported ? createStoreShortcut({ helperPath: storeHelper }) : null;
+  ipcMain.handle('zamudesk:shortcut:get', event => {
+    if (!isLocalSender(event) || !storeShortcut) return null;
+    return storeShortcut.exists();
+  });
+  ipcMain.handle('zamudesk:shortcut:set', (event, present) => {
+    if (!isLocalSender(event) || !storeShortcut || typeof present !== 'boolean') return null;
+    return storeShortcut.setPresent(present);
   });
 
-  ipcMain.handle('zamudesk:update:store', async event => {
-    if (!isLocalSender(event)) return false;
-    await shell.openExternal(`ms-windows-store://pdp/?ProductId=${storeProductId}`);
-    return true;
+  // The "what's new" screen was seen: it is not shown again for this version.
+  ipcMain.handle('zamudesk:update:seen', event => {
+    if (!isLocalSender(event)) return null;
+    updatedFrom = null;
+    return currentUpdate();
   });
 
   ipcMain.on('zamudesk:appearance:get', event => {
@@ -512,10 +499,10 @@ async function start() {
   powerMonitor.on('lock-screen', () => service.setWindowsLocked(true));
   powerMonitor.on('unlock-screen', () => service.setWindowsLocked(false));
   await window.loadURL(service.url);
-  if (!storeManaged) {
-    // A quiet check a few seconds after launch, then every six hours. A newer version shows a
-    // Windows notification and a banner in the app; nothing is downloaded until the owner asks.
-    setTimeout(() => void updates.check().catch(() => {}), 7000);
+  if (updateSupported) {
+    // A quiet Store check a few seconds after launch, then every six hours. A newer version shows
+    // the update icon (and a notification when the window is hidden); nothing installs until asked.
+    setTimeout(() => void updates.check().catch(() => {}), 8000);
     updateTimer = setInterval(() => void updates.check().catch(() => {}), 6 * 60 * 60 * 1000);
   }
   const initialAction = parseAction(process.argv);
@@ -529,11 +516,6 @@ app.setPath('userData', userData);
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (_event, commandLine) => {
-    if (commandLine.includes('--installer-shutdown')) {
-      quitting = true;
-      app.quit();
-      return;
-    }
     if (commandLine.includes('--resume-downloads')) service?.resumeDownloads();
     const action = parseAction(commandLine);
     if (action) dispatchAction(action);

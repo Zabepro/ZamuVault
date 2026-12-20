@@ -241,10 +241,8 @@ export interface Dictionary {
     title: string;
     description: string;
     currentLabel: string;
-    latestLabel: string;
     channelLabel: string;
-    channelStore: string;
-    channelSetup: string;
+    channelValue: string;
     checkBtn: string;
     checkingBtn: string;
     upToDateTitle: string;
@@ -252,49 +250,35 @@ export interface Dictionary {
     checkedAt: string;
     neverChecked: string;
     availableTitle: string;
+    availableTitleGeneric: string;
     availableDesc: string;
     newBadge: string;
-    notesTitle: string;
-    releaseDate: string;
-    downloadBtn: string;
-    downloadingTitle: string;
-    downloadingHint: string;
-    verifyingTitle: string;
-    verifyingDesc: string;
-    installingTitle: string;
-    installingDesc: string;
-    readyTitle: string;
-    readyDesc: string;
-    installBtn: string;
+    updateBtn: string;
     laterBtn: string;
-    restartHint: string;
+    stepDownload: string;
+    stepInstall: string;
+    stepRestart: string;
+    downloadingTitle: string;
+    installingTitle: string;
+    restartingTitle: string;
+    restartingDesc: string;
+    safeNote: string;
+    shiftNote: string;
+    canceledMsg: string;
     errorTitle: string;
     errorOffline: string;
-    errorInvalid: string;
-    errorDownload: string;
-    errorChecksum: string;
+    errorStore: string;
     errorInstall: string;
-    errorMissing: string;
-    errorGeneric: string;
     retryBtn: string;
-    storeTitle: string;
-    storeDesc: string;
-    storeBtn: string;
-    bannerAvailable: string;
-    bannerReady: string;
-    bannerDownloading: string;
-    bannerAction: string;
+    notSupportedDesc: string;
+    iconLabel: string;
+    iconProgress: string;
+    drawerTitle: string;
+    whatsNewTitle: string;
+    whatsNewSubtitle: string;
+    whatsNewBtn: string;
+    whatsNewLink: string;
     autoCheckNote: string;
-    cardTitle: string;
-    cardDesc: string;
-    cardDownloadingTitle: string;
-    cardSizeHint: string;
-    cardReadyTitle: string;
-    cardStoreTitle: string;
-    cardStoreDesc: string;
-    updatedToast: string;
-    updatedToastDesc: string;
-    dismissNotice: string;
   };
   wizard: {
     title: string;
@@ -371,6 +355,31 @@ export interface Dictionary {
     f4Desc: string;
     privacy: string;
     startBtn: string;
+    stepLabels: string[];
+    stepOf: string;
+    nextBtn: string;
+    backBtn: string;
+    languageTitle: string;
+    languageDesc: string;
+    termsTitle: string;
+    termsDesc: string;
+    termsSections: Array<{ title: string; body: string }>;
+    termsAgree: string;
+    pinTitle: string;
+    pinDesc: string;
+    pinSkip: string;
+    pinSave: string;
+    pinAlreadySet: string;
+    doneTitle: string;
+    doneDesc: string;
+    shortcutLabel: string;
+    shortcutHint: string;
+    doneLanguage: string;
+    doneTerms: string;
+    doneTermsValue: string;
+    donePin: string;
+    donePinOn: string;
+    donePinOff: string;
   };
   pin: {
     sectionTitle: string;
@@ -392,6 +401,9 @@ export interface Dictionary {
     promptSubmit: string;
     promptCancel: string;
     mismatch: string;
+    showPin: string;
+    hidePin: string;
+    lockoutNote: string;
   };
   ui: {
     navGroupReview: string;
@@ -410,6 +422,7 @@ export interface Dictionary {
     heroReadyDesc: string;
     heroWaitingDesc: string;
     heroStarted: string;
+    holidayGreeting: string;
     heroDuration: string;
     checklistTitle: string;
     checklistDesc: string;
@@ -463,6 +476,8 @@ export interface Dictionary {
     aboutDesc: string;
     systemFolder: string;
     runAtStartupHint: string;
+    desktopShortcutLabel: string;
+    desktopShortcutHint: string;
     wizardFilesQuestion: string;
     wizardLockTitle: string;
     wizardCloseBrowsers: string;
@@ -752,62 +767,46 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
     },
     updates: {
       title: 'Sasisho la programu',
-      description: 'Toleo la ZamuVault lililopo kwenye kompyuta hii na jinsi linavyosasishwa.',
+      description: 'Toleo la ZamuVault lililopo kwenye kompyuta hii na sasisho jipya.',
       currentLabel: 'Toleo lililopo',
-      latestLabel: 'Toleo jipya',
-      channelLabel: 'Njia ya sasisho',
-      channelStore: 'Microsoft Store',
-      channelSetup: 'Kisakinishi cha ZamuVault',
+      channelLabel: 'Chanzo cha sasisho',
+      channelValue: 'Microsoft Store',
       checkBtn: 'Angalia sasisho',
-      checkingBtn: 'Inakagua sasisho...',
-      upToDateTitle: 'Uko kwenye toleo la kisasa zaidi',
-      upToDateDesc: 'Hakuna sasisho jipya kwa sasa. ZamuVault hukagua yenyewe kila saa 6.',
-      checkedAt: 'Ilipokaguliwa {time}',
+      checkingBtn: 'Inakagua...',
+      upToDateTitle: 'Uko kwenye toleo jipya zaidi',
+      upToDateDesc: 'Hakuna sasisho jipya kwa sasa.',
+      checkedAt: 'Ilikaguliwa {time}',
       neverChecked: 'Bado haijakaguliwa',
-      availableTitle: 'Toleo {version} linapatikana',
-      availableDesc: 'Pakua na usakinishe bila kupoteza mipangilio, historia wala zamu inayoendelea.',
+      availableTitle: 'ZamuVault {version} iko tayari',
+      availableTitleGeneric: 'Toleo jipya la ZamuVault liko tayari',
+      availableDesc: 'Sasisha sasa bila kupoteza mipangilio, historia wala zamu inayoendelea.',
       newBadge: 'Mpya',
-      notesTitle: 'Mabadiliko makubwa',
-      releaseDate: 'Ilitolewa {date}',
-      downloadBtn: 'Pakua na usakinishe',
-      downloadingTitle: 'Inapakua toleo {version}',
-      downloadingHint: '{done} kati ya {total} ({percent}%)',
-      verifyingTitle: 'Inathibitisha usalama wa sasisho...',
-      verifyingDesc: 'Inakagua faili na alama ya SHA-256 kabla ya kuendelea.',
-      installingTitle: 'Inakamilisha usakinishaji...',
-      installingDesc: 'ZamuVault itafungwa, sasisho litawekwa, kisha app itafunguka yenyewe.',
-      readyTitle: 'Sasisho liko tayari',
-      readyDesc: 'ZamuVault itafungwa, toleo jipya litasakinishwa, kisha itafunguka yenyewe.',
-      installBtn: 'Sasisha sasa',
+      updateBtn: 'Sasisha sasa',
       laterBtn: 'Baadaye',
-      restartHint: 'Zamu inayoendelea imehifadhiwa na itaendelea mara baada ya sasisho.',
+      stepDownload: 'Kupakua kutoka Microsoft Store',
+      stepInstall: 'Kusakinisha toleo jipya',
+      stepRestart: 'Kufungua ZamuVault upya',
+      downloadingTitle: 'Inapakua sasisho...',
+      installingTitle: 'Inasakinisha sasisho...',
+      restartingTitle: 'Sasisho limekamilika',
+      restartingDesc: 'ZamuVault inajifunga na kujifungua upya kwenye toleo jipya.',
+      safeNote: 'Sasisho linatoka Microsoft Store na limesainiwa na Microsoft.',
+      shiftNote: 'Zamu inayoendelea imehifadhiwa na itaendelea baada ya sasisho.',
+      canceledMsg: 'Sasisho limesitishwa. Unaweza kusasisha wakati wowote.',
       errorTitle: 'Sasisho halijakamilika',
-      errorOffline: 'Hakuna muunganisho wa intaneti au seva ya sasisho haijajibu.',
-      errorInvalid: 'Taarifa za sasisho zilizopokelewa si sahihi.',
-      errorDownload: 'Imeshindikana kupakua kisakinishi. Jaribu tena.',
-      errorChecksum: 'Faili lililopakuliwa halikulingana na ukaguzi wa usalama na limeondolewa.',
-      errorInstall: 'Imeshindikana kuwasha kisakinishi. Jaribu tena.',
-      errorMissing: 'Chanzo cha sasisho hakijasanidiwa kwenye toleo hili.',
-      errorGeneric: 'Imeshindikana kukamilisha sasisho.',
+      errorOffline: 'Hakuna muunganisho wa intaneti. Unganisha kisha ujaribu tena.',
+      errorStore: 'Microsoft Store haikujibu kwa sasa. Jaribu tena baada ya muda mfupi.',
+      errorInstall: 'Sasisho halikusakinishwa. Hakikisha chaji na intaneti, kisha ujaribu tena.',
       retryBtn: 'Jaribu tena',
-      storeTitle: 'Windows husimamia sasisho',
-      storeDesc: 'Toleo hili limesakinishwa kutoka Microsoft Store, hivyo Windows hulisasisha lenyewe. Hakuna cha kufanya.',
-      storeBtn: 'Fungua Microsoft Store',
-      bannerAvailable: 'Toleo {version} la ZamuVault linapatikana',
-      bannerReady: 'Sasisho la ZamuVault liko tayari kusakinishwa',
-      bannerDownloading: 'Inapakua sasisho... {percent}%',
-      bannerAction: 'Sasisha sasa',
-      autoCheckNote: 'ZamuVault hukagua kila saa 6. Ukianzisha sasisho, itapakua na kuthibitisha faili, kisha kisakinishi kitaonyesha hatua za usakinishaji.',
-      cardTitle: 'Sasisho jipya',
-      cardDesc: 'Toleo {version} liko tayari. Bonyeza kusasisha papo hapo.',
-      cardDownloadingTitle: 'Inapakua sasisho',
-      cardSizeHint: '{done} kati ya {total}',
-      cardReadyTitle: 'Tayari kusakinisha',
-      cardStoreTitle: 'Sasisho la Store',
-      cardStoreDesc: 'Windows husasisha ZamuVault yenyewe.',
-      updatedToast: 'ZamuVault imesasishwa hadi toleo {version}',
-      updatedToastDesc: 'Mipangilio, historia na zamu yako vimehifadhiwa.',
-      dismissNotice: 'Ficha taarifa hii',
+      notSupportedDesc: 'Sasisho la ndani linapatikana kwenye ZamuVault iliyopakuliwa kutoka Microsoft Store.',
+      iconLabel: 'Sasisho jipya linapatikana',
+      iconProgress: 'Inasasisha, {percent}%',
+      drawerTitle: 'Sasisho la ZamuVault',
+      whatsNewTitle: 'Karibu ZamuVault {version}',
+      whatsNewSubtitle: 'Haya ndiyo mapya katika toleo hili.',
+      whatsNewBtn: 'Endelea',
+      whatsNewLink: 'Kipya katika toleo hili',
+      autoCheckNote: 'ZamuVault hukagua sasisho yenyewe kila saa 6. Hakuna kinachosakinishwa bila ruhusa yako.',
     },
     wizard: {
       title: 'Maliza Zamu',
@@ -883,7 +882,39 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       f4Title: 'Kabidhi kwa utulivu',
       f4Desc: 'Kagua, safisha na funga zamu kwa hatua chache. Ripoti zinaweza kuhifadhiwa au kuchapishwa.',
       privacy: 'Data yote inabaki kwenye kompyuta hii. Unaweza kubadilisha mipangilio wakati wowote.',
-      startBtn: 'Anza kutumia',
+      startBtn: 'Anza kutumia ZamuVault',
+      stepLabels: ['Karibu', 'Lugha', 'Makubaliano', 'Ulinzi', 'Tayari'],
+      stepOf: 'Hatua {step} kati ya {total}',
+      nextBtn: 'Endelea',
+      backBtn: 'Rudi',
+      languageTitle: 'Chagua lugha',
+      languageDesc: 'ZamuVault itatumia lugha hii kwenye skrini, arifa na ripoti. Unaweza kuibadilisha baadaye kwenye Settings.',
+      termsTitle: 'Makubaliano ya matumizi',
+      termsDesc: 'Tafadhali soma masharti haya kabla ya kuanza kutumia ZamuVault.',
+      termsSections: [
+        { title: '1. Leseni', body: 'ZamuVault ni programu ya umiliki. Ikiwa umeruhusiwa kuitumia, unaweza kuisakinisha na kuitumia kwa matumizi yako binafsi au ya ndani ya taasisi yako. Makubaliano haya hayakuhamishii umiliki wa programu.' },
+        { title: '2. Vikwazo', body: 'Isipokuwa pale sheria inaporuhusu waziwazi, huruhusiwi kunakili, kubadilisha, kuchambua msimbo wa ndani, kuchapisha, kutoa leseni ndogo, kuuza au kusambaza ZamuVault au sehemu yake bila ruhusa ya maandishi ya mwenye haki.' },
+        { title: '3. Umiliki', body: 'ZamuVault na haki zote za miliki bunifu zinazohusiana nayo zinabaki kwa mwenye haki. Haki zote ambazo hazijatolewa waziwazi kwenye makubaliano haya zimehifadhiwa.' },
+        { title: '4. Faragha', body: 'Data yote ya ZamuVault inabaki kwenye kompyuta hii. ZamuVault haisomi manenosiri, cookies wala historia ya kuvinjari, na haituma taarifa zako kwa mtu yeyote. Sasisho linapatikana kupitia Microsoft Store pekee.' },
+        { title: '5. Hakuna dhamana', body: 'Kwa kiwango kinachoruhusiwa na sheria, ZamuVault inatolewa "kama ilivyo", bila dhamana au masharti ya aina yoyote. Haki zako za kisheria, kama zipo, haziathiriwi.' },
+        { title: '6. Kukubali', body: 'Kwa kuchagua "Ninakubali" na kuendelea, unathibitisha kuwa umesoma na kukubali masharti haya na kwamba umeruhusiwa kutumia programu hii.' },
+      ],
+      termsAgree: 'Nimesoma na ninakubali makubaliano ya matumizi',
+      pinTitle: 'Linda mipangilio kwa PIN',
+      pinDesc: 'PIN ya mmiliki inazuia mtu mwingine kufunga zamu, kuzima ufuatiliaji, kubadilisha mipangilio au kufuta historia bila ruhusa yako. Hiari, lakini inapendekezwa.',
+      pinSkip: 'Ruka kwa sasa',
+      pinSave: 'Weka PIN na uendelee',
+      pinAlreadySet: 'PIN ya mmiliki tayari imewekwa kwenye kompyuta hii.',
+      doneTitle: 'Kila kitu kiko tayari',
+      doneDesc: 'ZamuVault imewekwa. Anza zamu ukiwa tayari kumkabidhi mtu kompyuta.',
+      shortcutLabel: 'Weka ZamuVault kwenye Desktop',
+      shortcutHint: 'Aikoni ya kuifungua haraka. Pia iko kwenye Start menu.',
+      doneLanguage: 'Lugha',
+      doneTerms: 'Makubaliano',
+      doneTermsValue: 'Yamekubaliwa',
+      donePin: 'PIN ya mmiliki',
+      donePinOn: 'Imewekwa',
+      donePinOff: 'Haijawekwa (unaweza kuiweka kwenye Settings)',
     },
     pin: {
       sectionTitle: 'Usalama wa mmiliki',
@@ -905,6 +936,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       promptSubmit: 'Thibitisha',
       promptCancel: 'Ghairi',
       mismatch: 'PIN mbili hazifanani.',
+      showPin: 'Onyesha PIN',
+      hidePin: 'Ficha PIN',
+      lockoutNote: 'Baada ya majaribio 5 yasiyo sahihi, PIN inafungwa kwa dakika 5.',
     },
     ui: {
       navGroupReview: "Ukaguzi wa zamu",
@@ -923,6 +957,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       heroReadyDesc: "Ukaguzi umekamilika. Kompyuta iko tayari kukabidhiwa.",
       heroWaitingDesc: "Kagua vilivyosalia kabla ya kumaliza zamu.",
       heroStarted: "Ilianza {time}",
+      holidayGreeting: "Heri ya Krismasi na Mwaka Mpya",
       heroDuration: "Muda wa zamu",
       checklistTitle: "Orodha ya kukabidhi",
       checklistDesc: "Hatua hizi zinasaidia anayefuata kuanza na kompyuta safi.",
@@ -976,6 +1011,8 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       aboutDesc: "Data yote ya zamu inabaki kwenye kompyuta hii.",
       systemFolder: "Folda ya Windows",
       runAtStartupHint: "Ianze yenyewe ukiingia kwenye Windows.",
+      desktopShortcutLabel: "Aikoni kwenye Desktop",
+      desktopShortcutHint: "Njia ya mkato ya ZamuVault kwenye Desktop yako. Inabaki baada ya kila sasisho.",
       wizardFilesQuestion: "Ufanye nini na faili zinazosubiri?",
       wizardLockTitle: "Baada ya kumaliza",
       wizardCloseBrowsers: "Omba Windows ifunge madirisha ya Chrome na Edge",
@@ -1037,6 +1074,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       pinRequired: 'Weka PIN ya mmiliki ili kuendelea.',
       pinInvalid: 'PIN ya mmiliki si sahihi.',
       pinFormat: 'PIN iwe tarakimu 4 hadi 8.',
+      pinLocked: 'Majaribio mengi yasiyo sahihi. Kwa usalama, subiri hadi dakika 5 kisha ujaribu tena.',
       backupInvalid: 'Faili la nakala rudufu si sahihi au lina data isiyokubalika.',
     },
   },
@@ -1282,62 +1320,46 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
     },
     updates: {
       title: 'App updates',
-      description: 'The ZamuVault version installed on this PC and how it is kept up to date.',
+      description: 'The ZamuVault version on this computer and new updates.',
       currentLabel: 'Installed version',
-      latestLabel: 'New version',
-      channelLabel: 'Update channel',
-      channelStore: 'Microsoft Store',
-      channelSetup: 'ZamuVault installer',
+      channelLabel: 'Update source',
+      channelValue: 'Microsoft Store',
       checkBtn: 'Check for updates',
-      checkingBtn: 'Checking for updates...',
-      upToDateTitle: 'You have the newest version',
-      upToDateDesc: 'No new version right now. ZamuVault checks by itself every 6 hours.',
+      checkingBtn: 'Checking...',
+      upToDateTitle: 'You have the latest version',
+      upToDateDesc: 'There is no new update right now.',
       checkedAt: 'Checked {time}',
       neverChecked: 'Not checked yet',
-      availableTitle: 'Version {version} is available',
-      availableDesc: 'Download and install without losing settings, history or a running shift.',
+      availableTitle: 'ZamuVault {version} is ready',
+      availableTitleGeneric: 'A new version of ZamuVault is ready',
+      availableDesc: 'Update now without losing settings, history or a running shift.',
       newBadge: 'New',
-      notesTitle: "What's new",
-      releaseDate: 'Released {date}',
-      downloadBtn: 'Download and install',
-      downloadingTitle: 'Downloading version {version}',
-      downloadingHint: '{done} of {total} ({percent}%)',
-      verifyingTitle: 'Verifying update security...',
-      verifyingDesc: 'Checking the installer against its SHA-256 checksum before continuing.',
-      installingTitle: 'Finishing installation...',
-      installingDesc: 'ZamuVault will close, install the update, then reopen automatically.',
-      readyTitle: 'The update is ready',
-      readyDesc: 'ZamuVault closes, the new version is installed, then it opens by itself.',
-      installBtn: 'Update now',
+      updateBtn: 'Update now',
       laterBtn: 'Later',
-      restartHint: 'A running shift is saved and continues right after the update.',
+      stepDownload: 'Downloading from Microsoft Store',
+      stepInstall: 'Installing the new version',
+      stepRestart: 'Reopening ZamuVault',
+      downloadingTitle: 'Downloading the update...',
+      installingTitle: 'Installing the update...',
+      restartingTitle: 'Update complete',
+      restartingDesc: 'ZamuVault is closing and reopening on the new version.',
+      safeNote: 'The update comes from Microsoft Store and is signed by Microsoft.',
+      shiftNote: 'A running shift is saved and continues after the update.',
+      canceledMsg: 'The update was paused. You can update at any time.',
       errorTitle: 'The update did not finish',
-      errorOffline: 'No internet connection, or the update server did not answer.',
-      errorInvalid: 'The update information received was not valid.',
-      errorDownload: 'The installer could not be downloaded. Try again.',
-      errorChecksum: 'The downloaded file failed its security check and was removed.',
-      errorInstall: 'The installer could not be started. Try again.',
-      errorMissing: 'No update source is configured for this version.',
-      errorGeneric: 'The update could not be completed.',
+      errorOffline: 'There is no internet connection. Connect and try again.',
+      errorStore: 'Microsoft Store did not respond. Try again in a moment.',
+      errorInstall: 'The update was not installed. Check power and internet, then try again.',
       retryBtn: 'Try again',
-      storeTitle: 'Windows handles updates',
-      storeDesc: 'This copy came from the Microsoft Store, so Windows updates it automatically. Nothing to do here.',
-      storeBtn: 'Open Microsoft Store',
-      bannerAvailable: 'ZamuVault {version} is available',
-      bannerReady: 'The ZamuVault update is ready to install',
-      bannerDownloading: 'Downloading update... {percent}%',
-      bannerAction: 'Update now',
-      autoCheckNote: 'ZamuVault checks every 6 hours. When you start an update, it downloads and verifies the files, then opens the installer with installation details.',
-      cardTitle: 'New update',
-      cardDesc: 'Version {version} is ready. Update right from here.',
-      cardDownloadingTitle: 'Downloading update',
-      cardSizeHint: '{done} of {total}',
-      cardReadyTitle: 'Ready to install',
-      cardStoreTitle: 'Store update',
-      cardStoreDesc: 'Windows updates ZamuVault by itself.',
-      updatedToast: 'ZamuVault was updated to version {version}',
-      updatedToastDesc: 'Your settings, history and shift were kept.',
-      dismissNotice: 'Hide this notice',
+      notSupportedDesc: 'In-app updates are available in the ZamuVault downloaded from Microsoft Store.',
+      iconLabel: 'A new update is available',
+      iconProgress: 'Updating, {percent}%',
+      drawerTitle: 'ZamuVault update',
+      whatsNewTitle: 'Welcome to ZamuVault {version}',
+      whatsNewSubtitle: 'Here is what is new in this version.',
+      whatsNewBtn: 'Continue',
+      whatsNewLink: 'What\'s new in this version',
+      autoCheckNote: 'ZamuVault checks for updates every 6 hours. Nothing installs without your permission.',
     },
     wizard: {
       title: 'End Shift',
@@ -1413,7 +1435,39 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       f4Title: 'Calm handover',
       f4Desc: 'Review, clean up and end the shift in a few steps. Reports can be saved or printed.',
       privacy: 'All data stays on this computer. You can change settings at any time.',
-      startBtn: 'Get started',
+      startBtn: 'Start using ZamuVault',
+      stepLabels: ['Welcome', 'Language', 'Terms', 'Protection', 'Ready'],
+      stepOf: 'Step {step} of {total}',
+      nextBtn: 'Continue',
+      backBtn: 'Back',
+      languageTitle: 'Choose your language',
+      languageDesc: 'ZamuVault uses this language on screen, in notifications and in reports. You can change it later in Settings.',
+      termsTitle: 'Terms of use',
+      termsDesc: 'Please read these terms before you start using ZamuVault.',
+      termsSections: [
+        { title: '1. License', body: 'ZamuVault is proprietary software. If you have been authorized to use it, you may install and use it for your own or your organization\u2019s internal purposes. These terms do not transfer ownership of the software to you.' },
+        { title: '2. Restrictions', body: 'Except where applicable law expressly permits otherwise, you may not copy, modify, adapt, reverse engineer, publish, sublicense, sell or redistribute ZamuVault or any part of it without prior written permission from the rights holder.' },
+        { title: '3. Ownership', body: 'ZamuVault and all associated intellectual property rights remain with the rights holder. All rights not expressly granted in these terms are reserved.' },
+        { title: '4. Privacy', body: 'All ZamuVault data stays on this computer. ZamuVault never reads passwords, cookies or browsing history, and does not send your information to anyone. Updates come only through the Microsoft Store.' },
+        { title: '5. No warranty', body: 'To the extent permitted by applicable law, ZamuVault is provided \u201cas is\u201d, without warranties or conditions of any kind. Your statutory rights, if any, are not affected.' },
+        { title: '6. Acceptance', body: 'By selecting \u201cI agree\u201d and continuing, you confirm that you have read and agree to these terms and are authorized to use this software.' },
+      ],
+      termsAgree: 'I have read and agree to the terms of use',
+      pinTitle: 'Protect settings with a PIN',
+      pinDesc: 'An owner PIN stops anyone else from ending the shift, turning monitoring off, changing settings or clearing history without your permission. Optional, but recommended.',
+      pinSkip: 'Skip for now',
+      pinSave: 'Set PIN and continue',
+      pinAlreadySet: 'An owner PIN is already set on this computer.',
+      doneTitle: 'You are all set',
+      doneDesc: 'ZamuVault is ready. Start a shift when you are ready to hand the computer over.',
+      shortcutLabel: 'Add ZamuVault to the Desktop',
+      shortcutHint: 'An icon to open it quickly. It is also in the Start menu.',
+      doneLanguage: 'Language',
+      doneTerms: 'Terms of use',
+      doneTermsValue: 'Accepted',
+      donePin: 'Owner PIN',
+      donePinOn: 'Set',
+      donePinOff: 'Not set (you can set it in Settings)',
     },
     pin: {
       sectionTitle: 'Owner security',
@@ -1435,6 +1489,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       promptSubmit: 'Confirm',
       promptCancel: 'Cancel',
       mismatch: 'The two PINs do not match.',
+      showPin: 'Show PIN',
+      hidePin: 'Hide PIN',
+      lockoutNote: 'After 5 wrong attempts, PIN entry is locked for 5 minutes.',
     },
     ui: {
       navGroupReview: "Shift review",
@@ -1453,6 +1510,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       heroReadyDesc: "Review complete. The PC is ready for handover.",
       heroWaitingDesc: "Review the remaining items before ending the shift.",
       heroStarted: "Started {time}",
+      holidayGreeting: "Merry Christmas and a Happy New Year",
       heroDuration: "Shift time",
       checklistTitle: "Handover checklist",
       checklistDesc: "These steps help the next person start on a clean computer.",
@@ -1506,6 +1564,8 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       aboutDesc: "All shift data stays on this computer.",
       systemFolder: "Windows folder",
       runAtStartupHint: "Start automatically when you sign in to Windows.",
+      desktopShortcutLabel: "Desktop icon",
+      desktopShortcutHint: "A ZamuVault shortcut on your Desktop. It stays after every update.",
       wizardFilesQuestion: "What should happen to the waiting files?",
       wizardLockTitle: "After ending",
       wizardCloseBrowsers: "Ask Windows to close Chrome and Edge windows",
@@ -1567,6 +1627,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       pinRequired: 'Enter the owner PIN to continue.',
       pinInvalid: 'The owner PIN is incorrect.',
       pinFormat: 'The PIN must be 4 to 8 digits.',
+      pinLocked: 'Too many wrong attempts. For your security, wait up to 5 minutes and try again.',
       backupInvalid: 'The backup file is not valid or contains unsupported data.',
     },
   },

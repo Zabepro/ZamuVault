@@ -52,10 +52,12 @@ function run(action: (() => Promise<DesktopUpdateStatus | null>) | undefined) {
 }
 
 export const updaterBridge = {
-  /** False in a browser preview: the Settings card then only shows the version. */
-  available: () => Boolean(bridge()?.checkForUpdates),
-  check: () => run(bridge()?.checkForUpdates),
-  download: () => run(bridge()?.downloadUpdate),
-  install: () => bridge()?.installUpdate?.().catch(() => null) ?? Promise.resolve(null),
-  openStore: () => bridge()?.openStoreUpdates?.().catch(() => false) ?? Promise.resolve(false),
+  check: () => run(bridge()?.checkForUpdates).catch(() => null),
+  install: () => run(bridge()?.installUpdate).catch(() => null),
+  markSeen: () => run(bridge()?.markUpdateSeen).catch(() => null),
 };
+
+/** True while an update is offered or running: the sidebar then shows the update icon. */
+export function updateIsActive(status: DesktopUpdateStatus | null): boolean {
+  return Boolean(status && ['available', 'downloading', 'installing', 'restarting'].includes(status.phase));
+}

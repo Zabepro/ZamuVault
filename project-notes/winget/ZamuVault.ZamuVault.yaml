@@ -1,7 +1,0 @@
-# winget version manifest – draft for ZamuVault 1.6.0.
-# Replace the placeholder URL and SHA256 in ZamuVault.ZamuVault.installer.yaml before validating.
-PackageIdentifier: ZamuVault.ZamuVault
-PackageVersion: 1.6.0
-DefaultLocale: en-US
-ManifestType: version
-ManifestVersion: 1.10.0

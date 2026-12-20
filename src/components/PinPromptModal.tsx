@@ -1,6 +1,7 @@
 import { Lock } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type { Dictionary } from '../shared/i18n';
+import { PinInput } from './PinInput';
 
 interface PinPromptModalProps {
   dict: Dictionary;
@@ -22,7 +23,7 @@ export function PinPromptModal({ dict, error, busy, onSubmit, onCancel }: PinPro
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (pin && !busy) onSubmit(pin);
+    if (pin.length >= 4 && !busy) onSubmit(pin);
   };
 
   return (
@@ -33,7 +34,7 @@ export function PinPromptModal({ dict, error, busy, onSubmit, onCancel }: PinPro
       aria-labelledby="pin-prompt-title"
       onKeyDown={(event) => { if (event.key === 'Escape' && !busy) onCancel(); }}
     >
-      <form className="zv-modal max-w-sm" onSubmit={handleSubmit}>
+      <form className="zv-modal max-w-md" onSubmit={handleSubmit}>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
           <div className="flex items-start gap-3.5">
             <span className="zv-tile h-11 w-11 rounded-xl" data-tone="accent">
@@ -45,26 +46,22 @@ export function PinPromptModal({ dict, error, busy, onSubmit, onCancel }: PinPro
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="pin-prompt-input" className="sr-only">{p.promptPlaceholder}</label>
-            <input
+          <div className="flex flex-col items-center gap-2 py-1">
+            <PinInput
               id="pin-prompt-input"
               ref={input}
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              pattern="[0-9]*"
-              maxLength={8}
+              label={p.promptPlaceholder}
               value={pin}
+              onChange={setPin}
+              showLabel={p.showPin}
+              hideLabel={p.hidePin}
               disabled={busy}
-              onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 8))}
-              placeholder={p.promptPlaceholder}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? 'pin-prompt-error' : undefined}
-              className="zv-input text-center font-mono text-lg tracking-[0.4em] tabular-nums"
+              invalid={Boolean(error)}
+              describedBy={error ? 'pin-prompt-error' : undefined}
+              size="lg"
             />
             {error && (
-              <p id="pin-prompt-error" role="alert" className="text-sm font-medium text-danger">{error}</p>
+              <p id="pin-prompt-error" role="alert" className="text-center text-sm font-medium text-danger">{error}</p>
             )}
           </div>
         </div>
@@ -73,7 +70,7 @@ export function PinPromptModal({ dict, error, busy, onSubmit, onCancel }: PinPro
           <button type="button" disabled={busy} onClick={onCancel} className="zv-btn">
             {p.promptCancel}
           </button>
-          <button type="submit" disabled={busy || !pin} className="zv-btn-primary">
+          <button type="submit" disabled={busy || pin.length < 4} className="zv-btn-primary">
             {p.promptSubmit}
           </button>
         </footer>

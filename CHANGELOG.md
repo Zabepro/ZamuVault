@@ -4,6 +4,39 @@ All notable changes to ZamuVault are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-20
+
+The holiday edition and the first version that users receive as an in-app update.
+
+### Added
+
+- In-app updates through the Microsoft Store: a small update arrow in the sidebar (with a progress
+  ring) opens an update panel with the download, install and restart steps. The Store downloads the
+  Microsoft-signed package, Windows installs it and ZamuVault reopens on the new version. The Store
+  always knows the installed version.
+- A "What's new" window shown once after any update, also from **Settings → App updates**.
+- A first-run setup guide: welcome, language, terms of use (**I agree**), an optional owner PIN and a
+  summary.
+- Owner PIN entry as boxes with show/hide, and a 5-minute lock after 5 wrong attempts.
+- A new holiday logo with a tilted Santa hat and a seasonal greeting on Home (December 1 to January 6).
+- A ZamuVault icon on the Desktop: offered at the end of the setup guide and switchable in
+  **Settings → Startup and background**. It opens the installed app and keeps working after updates.
+- "Open ZamuVault when Windows starts" now uses the package's startup task; an earlier choice is
+  carried over once.
+
+### Changed
+
+- ZamuVault is distributed through the Microsoft Store only. The standalone setup, its update feed
+  and the GitHub release workflow were removed.
+- The executable is now `ZamuVault.exe` with ZamuVault's name and icon in its file properties. The
+  package no longer contains Electron's demo app, a debug log, development scripts or unused
+  interface languages.
+
+### Fixed
+
+- In the Store package, the sign-in start option was written to a registry key that Windows keeps
+  inside the package, so it never started ZamuVault.
+
 ## [1.6.1] - 2026-12-16
 
 ### Added

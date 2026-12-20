@@ -2,6 +2,7 @@ import { Bell, Maximize2, TriangleAlert, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { version } from '../package.json';
 import { ApiError, api, errorText } from './client/api';
+import { updaterBridge, useUpdateStatus } from './client/updates';
 import { BrowserActivityPanel } from './components/BrowserActivityPanel';
 import { BrandMark } from './components/BrandMark';
 import { CleanShiftWizardModal } from './components/CleanShiftWizardModal';
@@ -10,16 +11,18 @@ import { FileReviewTable } from './components/FileReviewTable';
 import { IdleWarningOverlay } from './components/IdleWarningOverlay';
 import { InstalledAppsPanel } from './components/InstalledAppsPanel';
 import { NotificationCenterDrawer } from './components/NotificationCenterDrawer';
-import { OnboardingModal } from './components/OnboardingModal';
 import { OverviewPanel } from './components/OverviewPanel';
 import { PinPromptModal } from './components/PinPromptModal';
 import { ReportsPanel } from './components/ReportsPanel';
 import { SettingsPanel } from './components/SettingsPanel';
+import { SetupWizard } from './components/SetupWizard';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
-import { UpdateBanner, UpdatedNotice } from './components/UpdateSection';
+import { UpdateDrawer } from './components/UpdateDrawer';
+import { WhatsNewModal } from './components/WhatsNewModal';
 import { computeAppCounts, computeShiftCounts } from './shared/format';
 import { DICTIONARIES } from './shared/i18n';
+import { releaseNoteFor } from './shared/releaseNotes';
 import type {
   DetectedFile,
   Language,
@@ -45,6 +48,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<DetectedFile[]>([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [trayOverviewDismissed, setTrayOverviewDismissed] = useState(false);
   const [reviewTarget, setReviewTarget] = useState<string>();
@@ -150,6 +154,11 @@ export default function App() {
       return true;
     } catch (err) {
       const code = err instanceof ApiError ? err.code : 'generic';
+      if (code === 'pinLocked') {
+        if (pin !== undefined) setPinPrompt((current) => (current ? { ...current, error: dict.errors.pinLocked } : current));
+        else setErrorMsg(dict.errors.pinLocked);
+        return false;
+      }
       if (code === 'pinRequired' || code === 'pinInvalid') {
         if (pin === undefined) {
           pinPromptCounter.current += 1;
@@ -288,14 +297,16 @@ export default function App() {
     setReviewTarget(undefined);
   };
 
+  // After an update (in-app or by the Store in the background) the new version introduces itself once.
+  const updateStatus = useUpdateStatus();
+  const updatedNote = updateStatus?.updatedFrom ? releaseNoteFor(updateStatus.currentVersion) : null;
+  useEffect(() => {
+    if (updateStatus?.updatedFrom && !updatedNote) void updaterBridge.markSeen();
+  }, [updateStatus?.updatedFrom, updatedNote]);
+
   const openUpdates = useCallback(() => {
-    setSection('settings');
-    setReviewTarget(undefined);
-    setTimeout(() => {
-      const updatesSection = document.getElementById('settings-updates');
-      if (updatesSection instanceof HTMLDetailsElement) updatesSection.open = true;
-      updatesSection?.scrollIntoView({ block: 'start' });
-    }, 120);
+    setNotificationsOpen(false);
+    setUpdatesOpen(true);
   }, []);
 
   useEffect(() => {
@@ -371,7 +382,17 @@ export default function App() {
   }
 
   if (!onboardingDone) {
-    return <OnboardingModal dict={dict} onComplete={() => setOnboardingDone(true)} />;
+    return (
+      <SetupWizard
+        dict={dict}
+        lang={lang}
+        version={version}
+        pinEnabled={state.ownerSecurity.pinEnabled}
+        onChangeLang={setLang}
+        onSetPin={async (pin) => { setState(await api.setOwnerPin(pin)); }}
+        onComplete={() => setOnboardingDone(true)}
+      />
+    );
   }
 
   if (state.background.trayModeActive && !trayOverviewDismissed && state.idle.phase === 'active') {
@@ -474,8 +495,6 @@ export default function App() {
         />
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-          <UpdatedNotice dict={dict} />
-          <UpdateBanner dict={dict} lang={lang} mobileOnly />
           {connectionFailed && (
             <p role="status" className="flex items-center gap-2.5 rounded-xl border border-warn/30 bg-warn-soft px-4 py-2.5 text-sm font-medium text-warn">
               <WifiOff size={16} className="shrink-0" aria-hidden="true" />
@@ -599,11 +618,18 @@ export default function App() {
               onSetOwnerPin={handleSetOwnerPin}
               onRemoveOwnerPin={handleRemoveOwnerPin}
               onImportSettings={handleImportSettings}
+              onOpenUpdates={openUpdates}
               busy={busy}
             />
           )}
         </main>
       </div>
+
+      <UpdateDrawer dict={dict} lang={lang} open={updatesOpen} onClose={() => setUpdatesOpen(false)} />
+
+      {updatedNote && !updatesOpen && (
+        <WhatsNewModal dict={dict} lang={lang} note={updatedNote} onClose={() => void updaterBridge.markSeen()} />
+      )}
 
       <NotificationCenterDrawer
         dict={dict}
