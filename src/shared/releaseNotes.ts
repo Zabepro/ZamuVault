@@ -12,6 +12,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '2.0.5',
+    items: [
+      { icon: 'signOut', sw: 'Akaunti iliyosahaulika inatolewa kwanza', en: 'A forgotten account is signed out first' },
+      { icon: 'person', sw: 'Aliyetangulia hatajwi', en: 'The person before you is never named' },
+      { icon: 'scan', sw: 'Maliza Zamu inaweza kufuta kabisa', en: 'End Shift can delete for good' },
+    ],
+  },
+  {
     version: '2.0.4',
     items: [
       { icon: 'pin', sw: 'Zamu zilizopita zinalindwa kwa PIN', en: 'Past shifts protected by your PIN' },

@@ -62,6 +62,7 @@ async function browserStatus(browser: BrowserKind, windows: string[] | undefined
   const unknownWindow = windowProfiles.includes(undefined);
   const openProfiles: Array<{ folder: string; name: string }> = [];
   let knownProfilesCount = 0;
+  const readProfiles: string[] = [];
   const profileRoots = await Promise.all(localAppDataPaths.map(async base => {
     const candidate = path.join(base, ...info.folders, 'User Data');
     const resolved = await fs.realpath(candidate).catch(() => null);
@@ -90,10 +91,11 @@ async function browserStatus(browser: BrowserKind, windows: string[] | undefined
         const safe = sanitizeBrowserPreferences(JSON.parse(await fs.readFile(real, 'utf8')), browser);
         const now = new Date().toISOString();
         knownProfilesCount += 1;
+        readProfiles.push(`${browser}:${profile.name}`);
         if (open) openProfiles.push({ folder: profile.name, name: maskIdentity(safe.profileName) });
         for (const account of safe.accounts) {
           sessions.push({
-            id: `${browser}:${profile.name}:${account.maskedIdentity}`, browser, browserLabel: info.name,
+            id: `${browser}:${profile.name}:${account.maskedIdentity}#${account.tag}`, browser, browserLabel: info.name,
             profileFolder: profile.name, profileName: account.profileName, maskedIdentity: account.maskedIdentity,
             syncActive: account.syncActive, verificationSource: 'browser-preferences', detectedAt: now, status: 'detected',
             ...(open === undefined ? {} : { open }),
@@ -107,6 +109,7 @@ async function browserStatus(browser: BrowserKind, windows: string[] | undefined
   return {
     status: { installed, running, activeProfilesCount: openFolders.size, knownProfilesCount, openProfiles },
     sessions,
+    readProfiles,
   };
 }
 
@@ -578,7 +581,8 @@ async function openBrowsers(command: 'list' | 'close chrome' | 'close msedge'): 
   return windows;
 }
 
-export async function inspectAllBrowsersActivity(enabled: boolean): Promise<BrowserMonitorState> {
+/** readProfiles: the profiles whose file could be read now, so that an account missing there is really gone. */
+export async function inspectAllBrowsersActivity(enabled: boolean): Promise<BrowserMonitorState & { readProfiles?: string[] }> {
   const privacyGuarantee = 'Reads only current-user profile display metadata when enabled.';
   if (!enabled || process.platform !== 'win32') {
     const status = { installed: false, running: false, activeProfilesCount: 0 };
@@ -590,7 +594,8 @@ export async function inspectAllBrowsersActivity(enabled: boolean): Promise<Brow
   ]);
   return {
     autoDetectEnabled: enabled, lastCheckedAt: open ? new Date().toISOString() : null, chrome: chrome.status,
-    edge: edge.status, sessions: [...chrome.sessions, ...edge.sessions], privacyGuarantee,
+    edge: edge.status, sessions: [...chrome.sessions, ...edge.sessions],
+    readProfiles: [...chrome.readProfiles, ...edge.readProfiles], privacyGuarantee,
   };
 }
 

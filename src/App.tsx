@@ -16,6 +16,7 @@ import { PinPromptModal } from './components/PinPromptModal';
 import { ReportsPanel } from './components/ReportsPanel';
 import { SettingsPanel, type SettingsSectionId } from './components/SettingsPanel';
 import { SetupWizard } from './components/SetupWizard';
+import { LeftAccountsPanel } from './components/LeftAccountsPanel';
 import { StartShiftModal } from './components/StartShiftModal';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -195,6 +196,14 @@ export default function App() {
         return false;
       }
       if (pin !== undefined) setPinPrompt(null);
+      if (code === 'accountsLeft') {
+        // The start window itself shows these accounts and how to sign them out.
+        const next = await api.getState().catch(() => null);
+        if (next?.leftAccounts.length) {
+          setState(next);
+          return false;
+        }
+      }
       setErrorMsg(errorText(err, dict.errors));
       return false;
     } finally {
@@ -473,6 +482,17 @@ export default function App() {
       </div>
     );
   }
+
+  const leftAccountsPanel = state.leftAccounts.length > 0 ? (
+    <LeftAccountsPanel
+      dict={dict}
+      accounts={state.leftAccounts}
+      pinEnabled={state.ownerSecurity.pinEnabled}
+      busy={busy}
+      onOpen={(key, action) => runAction(() => api.openLeftAccount(key, action))}
+      onKeep={(key) => void runAction((pin) => api.keepLeftAccount(key, pin))}
+    />
+  ) : null;
 
   if (!onboardingDone) {
     return (
@@ -803,10 +823,10 @@ export default function App() {
           dict={dict}
           recentNames={[...new Set(state.shiftHistory.flatMap((entry) => entry.operatorName ?? []))].slice(0, 4)}
           busy={busy}
-          onStart={(name) => {
-            setStartOpen(false);
-            void runAction(() => api.startShift(name));
-          }}
+          blocked={leftAccountsPanel}
+          browserCheck={state.browsers.autoDetectEnabled}
+          onBrowserCheck={(on) => void runAction((pin) => api.toggleBrowserAutoDetect(on, pin))}
+          onStart={(name) => void runAction(() => api.startShift(name), undefined, () => setStartOpen(false))}
           onCancel={() => setStartOpen(false)}
         />
       )}
@@ -818,6 +838,7 @@ export default function App() {
         pendingApps={state.apps.filter((a) => a.status === 'pending')}
         changedSettings={changedSettings}
         detectedBrowsers={activeBrowsers}
+        leftAccounts={leftAccountsPanel}
         onClose={() => setWizardOpen(false)}
         lang={lang}
         onExecuteClean={(payload) => void runAction(async (pin) => {

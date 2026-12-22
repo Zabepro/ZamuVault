@@ -22,6 +22,8 @@ export interface LocalConfig {
   browserAutoDetect?: boolean;
   protection?: ProtectionConfig;
   ownerPin?: OwnerPinRecord;
+  /** Browser accounts that belong to this computer (masked session ids); any other one was left by a person. */
+  knownAccounts?: string[];
   /** The set of standard folders this file already knows; see DEFAULT_FOLDERS_VERSION in server.ts. */
   foldersVersion?: number;
 }
@@ -114,6 +116,7 @@ export function readConfig(file: string): LocalConfig {
           enabled: p.enabled, idleTimeoutMinutes: p.idleTimeoutMinutes, warningSeconds: p.warningSeconds,
         } : undefined,
       foldersVersion: typeof value.foldersVersion === 'number' ? value.foldersVersion : undefined,
+      knownAccounts: isStringArray(value.knownAccounts) ? value.knownAccounts.slice(0, 500) : undefined,
       ownerPin: isOwnerPinRecord(value.ownerPin) ? { salt: value.ownerPin.salt, hash: value.ownerPin.hash } : undefined,
     };
   } catch (error) {

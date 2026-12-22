@@ -84,6 +84,18 @@ Version in `package.json` must be higher than the version already published (the
 
 ### What's new in this version (Partner Center field)
 
+2.0.5 — Kiswahili:
+
+> Mtu akisahau kutoka kwenye akaunti yake ya Chrome au Edge, zamu mpya inasubiri mpaka itoke. Jina lake halionyeshwi.
+> Akaunti za mmiliki zinabaki, na zinalindwa kwa PIN.
+> Maliza Zamu inaonyesha akaunti ambazo hazijatoka na faili zinazosubiri, na inaweza kuzifuta kabisa.
+
+2.0.5 — English:
+
+> If someone forgets to sign out of Chrome or Edge, a new shift waits until that account is signed out. It never shows whose it is.
+> The owner's accounts stay, protected by the owner PIN.
+> End Shift lists the accounts still signed in and the files that wait, and can delete the files for good.
+
 2.0.4 — Kiswahili:
 
 > Zamu zilizopita sasa zinalindwa kwa PIN ya mmiliki: majina, kumbukumbu na nakala rudufu havionekani kwa mtu anayefuata.

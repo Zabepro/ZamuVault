@@ -171,8 +171,8 @@ const PAGES: KnowledgeEntry[] = [
     keywords: ['maliza zamu', 'kumaliza zamu', 'nimalize zamu', 'funga zamu', 'kufunga zamu', 'end shift', 'end the shift', 'finish shift', 'close shift', 'stop shift', 'kukabidhi', 'kabidhi', 'handover', 'hand over', 'nakabidhi', ['maliza', 1.5], ['=finish', 1]],
     question: { sw: 'Ninamalizaje zamu na kukabidhi?', en: 'How do I end a shift and hand over?' },
     answer: {
-      sw: '1. Bonyeza **Maliza Zamu** (juu kulia, au kwenye **Nyumbani**).\n2. Mwongozo unakuonyesha **faili mpya**, **programu**, **mipangilio ya Windows iliyobadilika** na **Chrome & Edge**.\n3. Chagua cha kufanya na faili zinazosubiri: ziache, zihamishe kwenye **Recycle Bin**, au ziache zilivyo.\n4. Kama unataka, weka programu mpya kwenye orodha ya vinavyoaminika, omba Windows ifunge vivinjari, na ufunge skrini ya Windows.\n5. Bonyeza **Maliza zamu**.\n\nZamu inahifadhiwa kwenye **Ripoti**. Kama PIN ya mmiliki imewekwa, utaombwa PIN.',
-      en: '1. Press **End Shift** (top right, or on **Home**).\n2. The guide shows **new files**, **apps**, **changed Windows settings** and **Chrome & Edge**.\n3. Choose what to do with waiting files: keep them, move them to the **Recycle Bin**, or leave them as they are.\n4. Optionally trust the new apps, ask Windows to close the browsers, and lock the Windows screen.\n5. Press **End shift**.\n\nThe shift is saved in **Reports**. If an owner PIN is set, you are asked for it.',
+      sw: '1. Bonyeza **Maliza Zamu** (juu kulia, au kwenye **Nyumbani**).\n2. Mwongozo unakuonyesha **faili mpya**, **programu**, **mipangilio ya Windows iliyobadilika** na **Chrome & Edge**.\n3. Chagua cha kufanya na faili zinazosubiri: ziache, zihamishe kwenye **Recycle Bin**, au **zifute kabisa**. Kama kuna akaunti ambayo haijatoka, itoe hapohapo.\n4. Kama unataka, weka programu mpya kwenye orodha ya vinavyoaminika, omba Windows ifunge vivinjari, na ufunge skrini ya Windows.\n5. Bonyeza **Maliza zamu**.\n\nZamu inahifadhiwa kwenye **Ripoti**. Kama PIN ya mmiliki imewekwa, utaombwa PIN.',
+      en: '1. Press **End Shift** (top right, or on **Home**).\n2. The guide shows **new files**, **apps**, **changed Windows settings** and **Chrome & Edge**.\n3. Choose what to do with waiting files: keep them, move them to the **Recycle Bin**, or **delete them for good**. If an account is still signed in, sign it out right there.\n4. Optionally trust the new apps, ask Windows to close the browsers, and lock the Windows screen.\n5. Press **End shift**.\n\nThe shift is saved in **Reports**. If an owner PIN is set, you are asked for it.',
     },
     action: { kind: 'endShift', label: { sw: 'Fungua Maliza Zamu', en: 'Open End Shift' } },
     related: ['readiness', 'files-delete', 'reports'],
@@ -314,6 +314,18 @@ const PAGES: KnowledgeEntry[] = [
     },
     action: { kind: 'section', section: 'browsers', label: { sw: 'Fungua Vivinjari', en: 'Open Browsers' } },
     related: ['browsers', 'browsers-close', 'privacy'],
+  },
+  {
+    id: 'left-accounts',
+    topic: 'browsers',
+    keywords: [['akaunti iko wazi', 4], ['akaunti ya aliyetangulia', 4], ['akaunti imesahaulika', 4], ['haiwezi kuanza zamu', 4], ['siwezi kuanza zamu', 4], 'zamu haianzi', ['toa akaunti zote', 4], ['ni ya kompyuta hii', 4], ['account still signed in', 4], ['forgotten account', 4], ['cannot start shift', 4], ['cannot start a shift', 4], ['sign out all accounts', 4], ['belongs to this pc', 4]],
+    question: { sw: 'Kwa nini zamu haianzi, inasema akaunti iko wazi?', en: 'Why does the shift not start and say an account is signed in?' },
+    answer: {
+      sw: 'Mtu aliyetangulia **hakutoka kwenye akaunti yake** ya Chrome au Edge. Kumlinda, zamu mpya inasubiri mpaka itoke.\n\n1. Bonyeza **Toa akaunti**. Ukurasa rasmi wa kutoka unafunguka.\n2. Akaunti ikibaki, fungua kivinjari, bofya picha ya wasifu, kisha **Sign out**.\n3. Ikitoka, zamu inaweza kuanza.\n\nKama ni akaunti ya mmiliki, chagua **Ni ya kompyuta hii**. Ukiwa umeweka PIN, itaombwa. Akaunti zilizokuwepo tangu mwanzo haziguswi.\n\nHii inafanya kazi ukaguzi wa Chrome na Edge ukiwa umewashwa.',
+      en: 'The person before you **did not sign out** of their Chrome or Edge account. To protect them, a new shift waits until it is gone.\n\n1. Press **Sign out the account**. The official sign-out page opens.\n2. If the account stays, open the browser, select the profile picture, then **Sign out**.\n3. Once it is gone, the shift can start.\n\nIf it is the account of the owner, choose **Belongs to this PC**. When a PIN is set, it is asked for. Accounts that were here from the beginning are not touched.\n\nThis works while the Chrome and Edge check is on.',
+    },
+    action: { kind: 'section', section: 'browsers', label: { sw: 'Fungua Vivinjari', en: 'Open Browsers' } },
+    related: ['browsers-signout', 'pin', 'shift-end'],
   },
   {
     id: 'scan-now',

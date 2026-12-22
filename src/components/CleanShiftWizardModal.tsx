@@ -1,4 +1,4 @@
-import { AppWindow, ClipboardCheck, FolderSearch, Globe, Lock, ShieldCheck, X } from 'lucide-react';
+import { AppWindow, ClipboardCheck, FolderSearch, Globe, Lock, ShieldCheck, UserRoundX, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { settingChange } from '../shared/activity';
 import type { Dictionary } from '../shared/i18n';
@@ -13,6 +13,8 @@ interface CleanShiftWizardModalProps {
   pendingApps: DetectedApp[];
   changedSettings: SystemSetting[];
   detectedBrowsers: BrowserAccountSummary[];
+  /** Accounts signed in during the shift and not signed out; null when there are none. */
+  leftAccounts: ReactNode;
   onClose: () => void;
   onExecuteClean: (payload: {
     keepFileIds: string[];
@@ -61,14 +63,16 @@ export function CleanShiftWizardModal({
   pendingApps,
   changedSettings,
   detectedBrowsers,
+  leftAccounts,
   onClose,
   onExecuteClean,
   busy,
 }: CleanShiftWizardModalProps) {
-  const [fileChoice, setFileChoice] = useState<'keep' | 'delete' | 'skip'>('skip');
+  const [fileChoice, setFileChoice] = useState<'keep' | 'delete' | 'permanent' | 'skip'>('skip');
   const [confirmedFiles, setConfirmedFiles] = useState<string>();
   const fileSelection = JSON.stringify(pendingFiles.map((file) => file.id));
   const confirmDeleteChecked = confirmedFiles === fileSelection;
+  const removing = fileChoice === 'delete' || fileChoice === 'permanent';
   const [trustApps, setTrustApps] = useState(false);
   const [settingsSeen, setSettingsSeen] = useState(false);
   const [clearBrowsers, setClearBrowsers] = useState(true);
@@ -76,29 +80,34 @@ export function CleanShiftWizardModal({
   const [lockAfterClean, setLockAfterClean] = useState(false);
   const w = dict.wizard;
 
+  // Accounts listed once stay as a step, so signing the last one out shows that it worked.
+  const [hadAccounts, setHadAccounts] = useState(Boolean(leftAccounts));
+  if (leftAccounts && !hadAccounts) setHadAccounts(true);
+
   if (!open) return null;
 
-  const canSubmit = fileChoice !== 'delete' || pendingFiles.length === 0 || confirmDeleteChecked;
+  const canSubmit = !removing || pendingFiles.length === 0 || confirmDeleteChecked;
 
   const handleSubmit = () => {
     if (!canSubmit) return;
     onExecuteClean({
       keepFileIds: fileChoice === 'keep' ? pendingFiles.map((file) => file.id) : [],
-      deleteFileIds: fileChoice === 'delete' ? pendingFiles.map((file) => file.id) : [],
-      confirmDelete: fileChoice === 'delete' && confirmDeleteChecked,
+      deleteFileIds: removing ? pendingFiles.map((file) => file.id) : [],
+      confirmDelete: removing && confirmDeleteChecked,
       trustAppIds: trustApps ? pendingApps.map((app) => app.id) : [],
       reviewSettings: settingsSeen,
       clearBrowsers,
       closeBrowsers: clearBrowsers && closeBrowsers,
-      permanent: false,
+      permanent: fileChoice === 'permanent',
       lockAfterClean,
     });
   };
 
-  const choices: Array<{ id: 'skip' | 'keep' | 'delete'; label: string }> = [
+  const choices: Array<{ id: 'skip' | 'keep' | 'delete' | 'permanent'; label: string }> = [
     { id: 'skip', label: w.skipFilesLabel },
     { id: 'keep', label: w.keepPendingLabel },
     { id: 'delete', label: w.deletePendingLabel },
+    { id: 'permanent', label: w.deletePermanentLabel },
   ];
 
   return (
@@ -124,14 +133,30 @@ export function CleanShiftWizardModal({
         </header>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+          {hadAccounts && (
+            <Step icon={UserRoundX} title={dict.leftAccounts.wizardTitle}>
+              {leftAccounts ? (
+                <>
+                  <p className="mb-3 text-[13px] leading-relaxed text-ink-3">{dict.leftAccounts.wizardDesc}</p>
+                  {leftAccounts}
+                </>
+              ) : (
+                <p role="status" className="text-sm font-medium text-ok">{dict.leftAccounts.allGone}</p>
+              )}
+            </Step>
+          )}
+
           <Step icon={FolderSearch} title={w.stepFiles} count={pendingFiles.length}>
             {pendingFiles.length === 0 ? (
               <p className="text-sm text-ink-3">{w.nothingPending}</p>
             ) : (
               <fieldset className="space-y-2">
+                <ul aria-label={w.stepFiles} className="mb-3 max-h-28 space-y-0.5 overflow-y-auto rounded-lg bg-surface-2 p-2.5 font-mono text-xs text-ink-2">
+                  {pendingFiles.map((file) => <li key={file.id} className="break-all">{file.name} <span className="text-ink-3">· {file.folderLabel}</span></li>)}
+                </ul>
                 <legend className="mb-2 text-[13px] text-ink-3">{dict.ui.wizardFilesQuestion}</legend>
                 {choices.map((choice) => (
-                  <label key={choice.id} className="zv-choice" data-tone={choice.id === 'delete' ? 'danger' : undefined}>
+                  <label key={choice.id} className="zv-choice" data-tone={choice.id === 'delete' || choice.id === 'permanent' ? 'danger' : undefined}>
                     <input
                       type="radio"
                       name="wizard-file-choice"
@@ -139,17 +164,14 @@ export function CleanShiftWizardModal({
                       checked={fileChoice === choice.id}
                       onChange={() => {
                         setFileChoice(choice.id);
-                        if (choice.id !== 'delete') setConfirmedFiles(undefined);
+                        setConfirmedFiles(undefined);
                       }}
                     />
-                    <span className={`text-sm font-medium ${choice.id === 'delete' ? 'text-danger' : 'text-ink'}`}>{choice.label}</span>
+                    <span className={`text-sm font-medium ${choice.id === 'delete' || choice.id === 'permanent' ? 'text-danger' : 'text-ink'}`}>{choice.label}</span>
                   </label>
                 ))}
-                {fileChoice === 'delete' && (
-                  <div className="space-y-2.5 rounded-xl border border-danger/30 bg-danger-soft p-3">
-                    <ul className="max-h-28 space-y-0.5 overflow-y-auto font-mono text-xs text-ink-2">
-                      {pendingFiles.map((file) => <li key={file.id} className="break-all">{file.name}</li>)}
-                    </ul>
+                {removing && (
+                  <div className="rounded-xl border border-danger/30 bg-danger-soft p-3">
                     <label className="flex items-start gap-2 text-sm font-medium text-danger">
                       <input
                         type="checkbox"
@@ -157,7 +179,7 @@ export function CleanShiftWizardModal({
                         checked={confirmDeleteChecked}
                         onChange={(event) => setConfirmedFiles(event.target.checked ? fileSelection : undefined)}
                       />
-                      {w.confirmDeleteCheck}
+                      {fileChoice === 'permanent' ? w.confirmPermanentCheck : w.confirmDeleteCheck}
                     </label>
                   </div>
                 )}

@@ -59,6 +59,7 @@ import type {
   ProtectionConfig,
   SettingId,
   SettingsBackup,
+  LeftAccounts,
   ShiftHistoryEntry,
   ShiftSessionState,
   SystemSetting,
@@ -89,6 +90,9 @@ interface DesktopHost {
   /** Opens the Windows page where a setting can be put back. */
   openWindowsSetting?: (id: SettingId) => Promise<void>;
 }
+
+/** `browser:profile:masked#tag`, as made by inspectAllBrowsersActivity. */
+const isAccountId = (id: string): boolean => /#[0-9a-f]{10}$/.test(id);
 
 /** An action the service refuses or cannot finish; the interface shows its own text for the code. */
 class ActionError extends Error {
@@ -259,6 +263,9 @@ class ShiftManager {
 
   private browserAutoDetect = false;
   private ownerPin: OwnerPinRecord | null = null;
+  /** Accounts of this computer; null until the browsers were read once. See leftAccounts(). */
+  private knownAccounts: Set<string> | null = null;
+  private readonly leftKeySalt = crypto.randomBytes(16);
   /** With an owner PIN, finished shifts can be read until this time only. */
   private historyOpenUntil = 0;
   private readonly pinGuard = createPinAttemptGuard();
@@ -318,6 +325,7 @@ class ShiftManager {
     this.trustedItems = config.trustedItems ?? [];
     this.shiftHistory = config.shiftHistory ?? [];
     this.ownerPin = config.ownerPin ?? null;
+    this.knownAccounts = config.knownAccounts?.every(isAccountId) ? new Set(config.knownAccounts) : null;
     this.browserAutoDetect = config.browserAutoDetect === true;
     this.cachedBrowsers.autoDetectEnabled = this.browserAutoDetect;
     this.protection = {
@@ -457,7 +465,8 @@ class ShiftManager {
     for (const item of stored.baselineApps ?? []) this.baselineApps.set(item.key, item);
     if (stored.baselineSettings) this.baselineSettings = new Map(stored.baselineSettings);
     this.settingChanges = new Map(stored.settingChanges);
-    if (stored.baselineBrowserIds) {
+    // A shift from before 2.0.5 has ids without a tag: the accounts are read again as they are now.
+    if (stored.baselineBrowserIds?.every(isAccountId)) {
       this.baselineBrowserIds = new Set(stored.baselineBrowserIds);
       this.browserBaselineReady = true;
     }
@@ -488,6 +497,7 @@ class ShiftManager {
       protection: this.protection,
       foldersVersion: DEFAULT_FOLDERS_VERSION,
       ...(this.ownerPin ? { ownerPin: this.ownerPin } : {}),
+      ...(this.knownAccounts ? { knownAccounts: [...this.knownAccounts] } : {}),
     });
   }
 
@@ -1158,7 +1168,7 @@ class ShiftManager {
   }
 
   private async reconcileBrowsers(generation: number, shiftId: string, active: boolean, detectBrowsers: boolean) {
-    const liveBrowsers = await (this.host.readBrowserActivity ?? inspectAllBrowsersActivity)(detectBrowsers);
+    const { readProfiles, ...liveBrowsers } = await (this.host.readBrowserActivity ?? inspectAllBrowsersActivity)(detectBrowsers);
     if (generation !== this.browserGeneration || shiftId !== this.shiftId || active !== this.active) return;
 
     // Opening a browser is routine and is shown on the Browsers page, not as a notification.
@@ -1169,6 +1179,12 @@ class ShiftManager {
       this.baselineBrowserIds = new Set(actualProfiles.map(session => session.id));
       this.browserBaselineReady = true;
     }
+    if (detectBrowsers && !this.knownAccounts) {
+      // The first look: what was here before (or before the running shift) belongs to this computer.
+      this.knownAccounts = new Set(this.active ? this.baselineBrowserIds : actualProfiles.map(session => session.id));
+      this.saveConfig();
+    }
+    if (detectBrowsers) this.forgetSignedOut(readProfiles ?? [], actualProfiles);
     for (const sess of liveBrowsers.sessions) {
       // Only a profile opened during this shift can hold something the operator must review.
       const signedInNow = this.browserBaselineReady && !this.baselineBrowserIds.has(sess.id);
@@ -1194,6 +1210,17 @@ class ShiftManager {
       ...liveBrowsers,
       sessions: mergedSessions,
     };
+  }
+
+  /** An account of this computer that signed out is no longer one: whoever signs it in again must sign it out. */
+  private forgetSignedOut(readProfiles: string[], sessions: BrowserAccountSummary[]): void {
+    if (!this.knownAccounts) return;
+    const present = new Set(sessions.map(session => session.id));
+    const gone = [...this.knownAccounts].filter(id =>
+      !present.has(id) && readProfiles.includes(id.split(':', 2).join(':')));
+    if (gone.length === 0) return;
+    for (const id of gone) this.knownAccounts.delete(id);
+    this.saveConfig();
   }
 
   private async tickIdle(): Promise<void> {
@@ -1472,6 +1499,43 @@ class ShiftManager {
     }
     if (target) this.record('browserReviewed', target.maskedIdentity, target.browserLabel);
     await this.refreshBrowserMonitor();
+  }
+
+  private leftKey(session: BrowserAccountSummary): string {
+    return crypto.createHmac('sha256', this.leftKeySalt).update(`${session.browser}:${session.profileFolder}`).digest('hex').slice(0, 16);
+  }
+
+  private leftSessions(): BrowserAccountSummary[] {
+    if (!this.browserAutoDetect || !this.knownAccounts) return [];
+    return this.cachedBrowsers.sessions.filter(session =>
+      session.verificationSource === 'browser-preferences' && !this.knownAccounts?.has(session.id));
+  }
+
+  /** Accounts that people signed in and did not sign out. The next shift cannot start until they are gone. */
+  public leftAccounts(): LeftAccounts[] {
+    const groups = new Map<string, LeftAccounts>();
+    for (const session of this.leftSessions()) {
+      const key = this.leftKey(session);
+      const group = groups.get(key) ?? {
+        key, browser: session.browser, browserLabel: session.browserLabel, count: 0, identities: [],
+        shared: this.cachedBrowsers.sessions.some(other => this.knownAccounts?.has(other.id) && this.leftKey(other) === key),
+      };
+      group.count += 1;
+      if (this.active) group.identities.push(session.maskedIdentity);
+      groups.set(key, group);
+    }
+    return [...groups.values()];
+  }
+
+  public async openLeftAccount(key: string, action: BrowserProfileAction): Promise<void> {
+    const target = this.leftSessions().find(session => this.leftKey(session) === key);
+    await this.openBrowserProfile(target?.id ?? '', action);
+  }
+
+  /** The owner says that these accounts belong to this computer, so they may stay. */
+  public keepLeftAccounts(key: string): void {
+    for (const session of this.leftSessions()) if (this.leftKey(session) === key) this.knownAccounts?.add(session.id);
+    this.saveConfig();
   }
 
   /** Opens the browser's own sign-out or clear-data page in the profile of a detected session. */
@@ -1781,8 +1845,14 @@ class ShiftManager {
       activityCount: this.active ? this.activity.count(this.shiftId) : 0,
       browsers: {
         ...this.cachedBrowsers,
+        // Between shifts nobody holds the computer: no names of profiles or accounts.
+        ...(this.active ? {} : {
+          chrome: { ...this.cachedBrowsers.chrome, openProfiles: undefined },
+          edge: { ...this.cachedBrowsers.edge, openProfiles: undefined },
+        }),
         sessions: this.active ? this.cachedBrowsers.sessions.map((s) => ({ ...s })) : [],
       },
+      leftAccounts: this.leftAccounts(),
       notifications: this.notifications.map((n) => ({ ...n })),
       trustedItems: this.trustedItems.map((t) => ({ ...t })),
       shiftHistory: this.historyLocked() ? [] : this.shiftHistory.map((h) => ({ ...h })),
@@ -1845,7 +1915,14 @@ export async function startServer(host: DesktopHost) {
     res.json(manager.getState());
   });
 
-  app.post('/api/shift/start', (req, res) => {
+  app.post('/api/shift/start', async (req, res) => {
+    if (!manager.hasActiveShift()) {
+      await manager.refreshBrowserMonitor().catch(console.error);
+      if (manager.leftAccounts().length > 0) {
+        res.status(409).json({ error: 'An account of an earlier person is still signed in.', code: 'accountsLeft' });
+        return;
+      }
+    }
     const operatorLabel = typeof req.body?.operatorLabel === 'string' ? req.body.operatorLabel : undefined;
     const operatorName = typeof req.body?.operatorName === 'string' ? req.body.operatorName : undefined;
     manager.startNewShift(operatorLabel, operatorName);
@@ -1990,9 +2067,27 @@ export async function startServer(host: DesktopHost) {
     res.json(manager.getState());
   });
 
+  app.post('/api/accounts/open', async (req, res) => {
+    const key = typeof req.body?.key === 'string' ? req.body.key : '';
+    const action = req.body?.action;
+    if (!key || !isBrowserProfileAction(action)) {
+      res.status(400).json({ error: 'Browser profile not found.', code: 'browserSessionNotFound' });
+      return;
+    }
+    await manager.openLeftAccount(key, action);
+    res.json(manager.getState());
+  });
+
+  app.post('/api/accounts/keep', (req, res) => {
+    if (!requireOwnerPin(req, res)) return;
+    manager.keepLeftAccounts(typeof req.body?.key === 'string' ? req.body.key : '');
+    res.json(manager.getState());
+  });
+
   app.post('/api/browsers/toggle', async (req, res) => {
     const enabled = req.body?.enabled === true;
-    if (!enabled && manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
+    // Switching the check off would also be a way around an account that is still signed in.
+    if (!enabled && (manager.hasActiveShift() || manager.leftAccounts().length > 0) && !requireOwnerPin(req, res)) return;
     await manager.setBrowserAutoDetect(enabled);
     res.json(manager.getState());
   });

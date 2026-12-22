@@ -399,6 +399,8 @@ export interface Dictionary {
     stepBrowsers: string;
     keepPendingLabel: string;
     deletePendingLabel: string;
+    deletePermanentLabel: string;
+    confirmPermanentCheck: string;
     skipFilesLabel: string;
     trustAppsLabel: string;
     clearBrowsersLabel: string;
@@ -416,6 +418,25 @@ export interface Dictionary {
     hint: string;
     recent: string;
     holder: string;
+    checkTitle: string;
+    checkDesc: string;
+  };
+  leftAccounts: {
+    blockedTitle: string;
+    blockedDesc: string;
+    wizardTitle: string;
+    wizardDesc: string;
+    signOutOne: string;
+    signOutAll: string;
+    keep: string;
+    keepHint: string;
+    keepPin: string;
+    keepNoPin: string;
+    shared: string;
+    checking: string;
+    stillChrome: string;
+    stillEdge: string;
+    allGone: string;
   };
   history: {
     title: string;
@@ -1145,7 +1166,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       stepApps: 'Programu Mpya',
       stepBrowsers: 'Chrome & Edge',
       keepPendingLabel: "Weka faili zote kama zimekaguliwa",
-      deletePendingLabel: "Hamisha faili zinazosubiri kwenye Recycle Bin",
+      deletePendingLabel: "Hamisha kwenye Recycle Bin (zinaweza kurudishwa)",
+      deletePermanentLabel: "Futa kabisa (haziwezi kurudishwa)",
+      confirmPermanentCheck: "Nathibitisha kufuta faili hizi kabisa. Hazitarudi.",
       skipFilesLabel: "Acha faili zilivyo",
       trustAppsLabel: 'Ziweke programu mpya kwenye orodha ya vinavyoaminika',
       clearBrowsersLabel: 'Safisha arifa za vikao vya Chrome & Edge',
@@ -1163,6 +1186,25 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       hint: 'Jina linaonekana kwenye ripoti na kumbukumbu za zamu hii. Linabaki kwenye kompyuta hii.',
       recent: 'Waliotumia karibuni',
       holder: 'Mshika zamu',
+      checkTitle: 'Angalia Chrome na Edge',
+      checkDesc: 'Inakukumbusha akaunti ambayo haijatoka. Washa kabla ya kuingia kwenye akaunti.',
+    },
+    leftAccounts: {
+      blockedTitle: 'Akaunti ya aliyetangulia iko wazi',
+      blockedDesc: 'Itoe kwanza, kisha zamu yako ianze. Kwa faragha, hatuonyeshi ni ya nani.',
+      wizardTitle: 'Akaunti ambazo hazijatoka',
+      wizardDesc: 'Zitoe sasa. Zikibaki, anayefuata hataweza kuanza zamu.',
+      signOutOne: 'Toa akaunti',
+      signOutAll: 'Toa akaunti zote ({n})',
+      keep: 'Ni ya kompyuta hii',
+      keepHint: 'Akaunti ya mmiliki inabaki, na haitaulizwa tena.',
+      keepPin: 'Akaunti ya mmiliki inaweza kubaki kwa PIN yake.',
+      keepNoPin: 'Bila PIN ya mmiliki, mtu yeyote anaweza kuchagua "Ni ya kompyuta hii".',
+      shared: 'Wasifu huu una akaunti ya kompyuta pia. Nayo itatoka, na mmiliki ataingia tena.',
+      checking: 'Inasubiri akaunti itoke',
+      stillChrome: 'Ikibaki: fungua Chrome, bofya picha ya wasifu juu kulia, kisha "Sign out".',
+      stillEdge: 'Ikibaki: fungua Edge, bofya picha ya wasifu, "Manage profile settings", kisha "Sign out".',
+      allGone: 'Hakuna akaunti iliyosahaulika',
     },
     history: {
       title: 'Historia ya zamu',
@@ -1502,7 +1544,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       wizardFilesQuestion: "Ufanye nini na faili zinazosubiri?",
       wizardLockTitle: "Baada ya kumaliza",
       wizardCloseBrowsers: "Omba Windows ifunge madirisha ya Chrome na Edge",
-      wizardClearBrowsers: "Ondoa arifa za vivinjari za zamu hii",
+      wizardClearBrowsers: "Ondoa arifa tu (haimtoi mtu kwenye akaunti)",
       deleteTitle: "Ondoa faili ulizochagua",
       deletePermanent: "Futa kabisa (haiwezi kurejeshwa)",
       deleteRecycleHint: "Faili zitahamishiwa kwenye Recycle Bin na zinaweza kurejeshwa.",
@@ -1554,6 +1596,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       browserCloseFailed: 'Windows imeshindwa kufunga madirisha ya kivinjari.',
       browserSessionNotFound: 'Wasifu huu wa kivinjari haupo tena. Kagua vivinjari tena.',
       browserOpenFailed: 'Imeshindikana kufungua kivinjari. Hakikisha kimesakinishwa kwenye kompyuta hii.',
+      accountsLeft: 'Akaunti ya aliyetangulia bado iko wazi. Itoe kwanza.',
       lockFailed: 'Windows imeshindwa kufunga skrini.',
       folderRefused: 'Chagua folda maalum ya mtumiaji, si diski nzima wala folda ya programu.',
       folderNotFound: 'Folda hii haipatikani tena.',
@@ -1967,7 +2010,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       stepApps: 'Installed Apps',
       stepBrowsers: 'Chrome & Edge',
       keepPendingLabel: "Mark all pending files as reviewed",
-      deletePendingLabel: "Move pending files to the Recycle Bin",
+      deletePendingLabel: "Move to the Recycle Bin (can be restored)",
+      deletePermanentLabel: "Delete permanently (cannot be restored)",
+      confirmPermanentCheck: "I confirm deleting these files permanently. They will not come back.",
       skipFilesLabel: "Leave files as they are",
       trustAppsLabel: 'Mark new apps as Trusted',
       clearBrowsersLabel: 'Clear Chrome & Edge shift alerts',
@@ -1985,6 +2030,25 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       hint: 'The name appears in the report and record of this shift. It stays on this computer.',
       recent: 'Recent',
       holder: 'Shift held by',
+      checkTitle: 'Check Chrome and Edge',
+      checkDesc: 'Reminds you of an account left signed in. Turn it on before you sign in.',
+    },
+    leftAccounts: {
+      blockedTitle: 'An earlier account is still signed in',
+      blockedDesc: 'Sign it out first, then start your shift. For privacy, we do not show whose it is.',
+      wizardTitle: 'Accounts still signed in',
+      wizardDesc: 'Sign them out now. If they stay, the next person cannot start a shift.',
+      signOutOne: 'Sign out the account',
+      signOutAll: 'Sign out all accounts ({n})',
+      keep: 'Belongs to this PC',
+      keepHint: 'The owner’s account stays, and is not asked about again.',
+      keepPin: 'The owner’s account can stay, with the owner PIN.',
+      keepNoPin: 'Without an owner PIN, anyone can choose "Belongs to this PC".',
+      shared: 'This profile also has an account of this PC. It will sign out too, and the owner signs in again.',
+      checking: 'Waiting for the account to sign out',
+      stillChrome: 'If it stays: open Chrome, select the profile picture at the top right, then "Sign out".',
+      stillEdge: 'If it stays: open Edge, select the profile picture, "Manage profile settings", then "Sign out".',
+      allGone: 'No forgotten account is left',
     },
     history: {
       title: 'Shift history',
@@ -2324,7 +2388,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       wizardFilesQuestion: "What should happen to the waiting files?",
       wizardLockTitle: "After ending",
       wizardCloseBrowsers: "Ask Windows to close Chrome and Edge windows",
-      wizardClearBrowsers: "Clear this shift’s browser alerts",
+      wizardClearBrowsers: "Clear alerts only (signs nobody out)",
       deleteTitle: "Remove selected files",
       deletePermanent: "Delete permanently (cannot be recovered)",
       deleteRecycleHint: "Files move to the Recycle Bin and can be restored.",
@@ -2376,6 +2440,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       browserCloseFailed: 'Windows could not close the browser windows.',
       browserSessionNotFound: 'This browser profile is no longer available. Scan browsers again.',
       browserOpenFailed: 'The browser could not be opened. Make sure it is installed on this computer.',
+      accountsLeft: 'An earlier account is still signed in. Sign it out first.',
       lockFailed: 'Windows could not lock the screen.',
       folderRefused: 'Choose a specific user folder, not a whole drive or the app folder.',
       folderNotFound: 'This folder is no longer available.',

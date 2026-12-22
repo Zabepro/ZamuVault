@@ -112,6 +112,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ id, confirmed }),
     }),
+  openLeftAccount: (key: string, action: BrowserProfileAction) =>
+    requestJson<ShiftSessionState>('/api/accounts/open', { method: 'POST', body: JSON.stringify({ key, action }) }),
+  keepLeftAccount: (key: string, pin?: string) =>
+    requestJson<ShiftSessionState>('/api/accounts/keep', { method: 'POST', body: JSON.stringify({ key, pin }) }),
   refreshBrowsers: () =>
     requestJson<ShiftSessionState>('/api/browsers/refresh', {
       method: 'POST',

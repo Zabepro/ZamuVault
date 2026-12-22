@@ -44,6 +44,7 @@ const state: ShiftSessionState = {
   notifications: [],
   trustedItems: [],
   historyLocked: false,
+  leftAccounts: [],
   completedShifts: 1,
   shiftHistory: [
     {

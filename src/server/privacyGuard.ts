@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { AppInstallType, BrowserKind } from '../shared/types';
 
@@ -76,6 +77,11 @@ export function maskIdentity(raw: string): string {
   return `${trimmed.slice(0, 2)}***${trimmed.slice(-1)}`;
 }
 
+/** Tells apart two accounts that look the same once masked, without keeping the address itself. */
+export function identityTag(raw: string): string {
+  return createHash('sha256').update(`zamuvault:${raw.trim().toLowerCase()}`).digest('hex').slice(0, 10);
+}
+
 export interface SanitizedBrowserPref {
   browser: BrowserKind;
   profileName: string;
@@ -83,6 +89,7 @@ export interface SanitizedBrowserPref {
   accounts: Array<{
     profileName: string;
     maskedIdentity: string;
+    tag: string;
     syncActive: boolean;
   }>;
 }
@@ -116,7 +123,7 @@ export function sanitizeBrowserPreferences(
 
   const syncActive = Boolean(syncObj.requested || googleServices.account_id);
 
-  const accounts: Array<{ profileName: string; maskedIdentity: string; syncActive: boolean }> = [];
+  const accounts: SanitizedBrowserPref['accounts'] = [];
   if (Array.isArray(data.account_info)) {
     for (const entry of data.account_info) {
       if (!entry || typeof entry !== 'object') continue;
@@ -127,6 +134,7 @@ export function sanitizeBrowserPreferences(
         accounts.push({
           profileName: maskIdentity(profileName),
           maskedIdentity: maskIdentity(rawEmail || rawName),
+          tag: identityTag(rawEmail || rawName),
           syncActive,
         });
       }
@@ -135,6 +143,7 @@ export function sanitizeBrowserPreferences(
     accounts.push({
       profileName: maskIdentity(profileName),
       maskedIdentity: maskIdentity(googleServices.username),
+      tag: identityTag(googleServices.username),
       syncActive: true,
     });
   }

@@ -4,6 +4,25 @@ All notable changes to ZamuVault are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.0.5] - 2026-12-22
+
+### Added
+- **A forgotten browser account stops the next shift.** When a person signs in to Chrome or Edge and leaves
+  without signing out, Start Shift asks for that account to be signed out first. One button opens the
+  official sign-out page of every such profile, and ZamuVault watches until the account is gone. It never
+  says whose account it is. The local service itself refuses the shift, not only the page.
+- **Accounts of this computer stay.** Accounts that were here before ZamuVault first checked are never
+  touched. The owner can add another one, with the owner PIN when it is set.
+- **End Shift lists the accounts still signed in** and the files that wait, and can delete the files for good.
+- Start Shift offers the Chrome and Edge check when it is off.
+
+- An account of this computer that signs out is no longer one: signed in again, it must sign out or be kept.
+- Two accounts that look the same once masked are told apart by a short fingerprint, never by the address.
+
+### Security
+- Between shifts, no profile or account names are given to the page.
+- With an account still signed in, switching the browser check off needs the owner PIN.
+
 ## [2.0.4] - 2026-12-22
 
 ### Security

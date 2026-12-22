@@ -10,7 +10,8 @@ storage, no advertising and no analytics, and it does not send your information 
 - Settings, the folders you chose, and an owner PIN stored only as a salted hash
 - The name, size and location of new files in the watched folders during a shift, never their contents
 - Apps installed or uninstalled during a shift
-- Whether Chrome or Edge is open, and the names of its profiles and signed-in accounts
+- Whether Chrome or Edge is open, and the names of its profiles and signed-in accounts, partly hidden
+- Which browser accounts belong to this computer, kept partly hidden with a short fingerprint
 - The state of Windows safety settings, such as the firewall, virus protection, startup programs, proxy and DNS
 - The name typed for the person who holds the shift (optional)
 - The times of shifts and their events, such as screen locks, sleep and wrong PIN entries

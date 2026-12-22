@@ -103,6 +103,22 @@ export interface BrowserAccountSummary {
   open?: boolean;
 }
 
+/**
+ * A browser profile with an account that somebody signed in and did not sign out. Between shifts it says
+ * only which browser and how many: the next person must not learn whose account it is.
+ */
+export interface LeftAccounts {
+  /** Changes every time ZamuVault starts, and tells nothing about the profile. */
+  key: string;
+  browser: BrowserKind;
+  browserLabel: string;
+  count: number;
+  /** The same profile also holds an account of this computer, which signing out on the web signs out too. */
+  shared: boolean;
+  /** Masked, and only while a shift runs. */
+  identities: string[];
+}
+
 export interface BrowserHostStatus {
   installed: boolean;
   running: boolean;
@@ -265,6 +281,7 @@ export interface ShiftSessionState {
   activity: ActivityEntry[];
   activityCount: number;
   browsers: BrowserMonitorState;
+  leftAccounts: LeftAccounts[];
   notifications: NotificationItem[];
   trustedItems: TrustedItem[];
   /** Empty while `historyLocked`: the owner PIN opens it. */
@@ -293,6 +310,7 @@ export type ActionErrorCode =
   | 'browserCloseFailed'
   | 'browserSessionNotFound'
   | 'browserOpenFailed'
+  | 'accountsLeft'
   | 'lockFailed'
   | 'invalidFolder'
   | 'folderRefused'

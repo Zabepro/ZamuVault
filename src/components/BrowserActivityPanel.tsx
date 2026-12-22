@@ -131,7 +131,7 @@ export function BrowserActivityPanel({
                     <p className="truncate text-sm font-semibold text-ink">{label}</p>
                     {browsers.autoDetectEnabled && browser.running && (
                       <p className="truncate text-xs font-semibold text-ink-2">
-                        {browser.openProfiles?.length
+                        {!browser.openProfiles ? t.openNow : browser.openProfiles.length
                           ? fill(t.openProfilesLine, { names: browser.openProfiles.map((profile) => profile.name).join(', ') })
                           : t.guestWindow}
                       </p>
