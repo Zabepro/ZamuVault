@@ -15,9 +15,9 @@ It runs as an Electron window with a local service on a private loopback port th
 - **Shift continuity**: a running shift is saved in `active-shift.json` and continues after ZamuVault closes and opens again, for example after an update, a Windows restart or a crash. Files saved while ZamuVault was closed are found when it opens.
 - **Auto-lock**: after the idle time you choose, a warning appears, and then Windows locks the screen. The end-of-shift wizard can close browser windows, apply review decisions and lock Windows.
 - **Reports**: the Reports page saves the current shift, files, apps and shift history as an Excel-friendly CSV file, or opens a print-ready document for printing or saving as PDF. It shows the 8 newest shifts first, lets you expand the list, and can clear history after confirmation; an active shift is not affected.
-- **Owner PIN (optional)**: when set, the PIN is needed to end or clean a running shift, turn auto-lock or browser checks off, disable or remove a watched folder, clear shift history, or import settings. The PIN is stored only as a salted scrypt hash and is never exported.
+- **Owner PIN (optional)**: when set, the PIN is needed to end or clean a running shift, turn auto-lock or browser checks off, disable or remove a watched folder, see or clear past shifts, or export and import settings. Past shifts lock again after five minutes, on leaving Reports, and when a shift starts or ends. The PIN is stored only as a salted scrypt hash and is never exported.
 - **Settings backup**: export folders, trusted names, auto-lock and startup settings, and shift history to a JSON file, and restore them on this or another PC.
-- **ZamuVault Assistant**: the **Help** button at the bottom right (or **F1**) opens a help panel that answers questions about every part of ZamuVault in Swahili or English, using the live state of the computer, with a button to the right page. It runs on the computer only (`src/shared/assistant/`); no question is sent anywhere.
+- **ZamuVault Assistant**: the small character at the bottom of the window (or **F1**) opens a chat that answers questions about every part of ZamuVault in Swahili or English, using the live state of the computer, with a button to the right page. It runs on the computer only (`src/shared/assistant/`); no question is sent anywhere.
 - **Quick actions and first run**: a first-run setup guide (language, terms of use, optional owner PIN), tray and Windows Jump List actions (start shift, review files, reports, lock), and toast buttons to open the review or lock Windows.
 
 Settings and shift history are in `%APPDATA%\ZamuVault` (`config.json`, `appearance.json`, and `active-shift.json` while a shift runs). In `appearance.json`, `onboardingDone` records that the setup guide was completed and the terms of use accepted; `version.json` records the last version that ran, so the next version can show what is new. A small helper that ZamuVault compiles is cached in `%LOCALAPPDATA%\ZamuVault\helper`.
@@ -40,9 +40,9 @@ ZamuVault is distributed through the **Microsoft Store only**. The Store install
 
 ## Updates
 
-ZamuVault asks the Microsoft Store for updates 8 seconds after launch and then every 6 hours. When a newer version is published, an **Update** button with a cloud icon (as in the Microsoft Store) appears at the top right, next to the notifications bell, and a Windows notification is shown if the window is hidden. The button opens the update panel and shows the progress as a percentage:
+ZamuVault asks the Microsoft Store for updates 8 seconds after launch, when its window is opened or focused, and at least once an hour. When a newer version is published, a cloud button appears in the top bar, and a Windows notification is shown if the window is hidden:
 
-- **Update now** asks the Store to download and install the update. The panel shows the download and install progress, then ZamuVault closes and reopens by itself on the new version.
+- One press asks the Store to download and install the update. The button turns into a disc that fills with the progress, then ZamuVault closes and reopens by itself on the new version.
 - A **What's new** window appears once on the first launch after any update, including updates the Store installed in the background. Release notes are in `src/shared/releaseNotes.ts`.
 - Settings, shift history and a running shift are kept.
 

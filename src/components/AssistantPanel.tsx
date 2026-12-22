@@ -1,39 +1,21 @@
 import {
-  AppWindow,
-  ArrowUpRight,
-  Bot,
-  ChevronRight,
-  CloudDownload,
-  FolderSearch,
-  Globe2,
-  KeyRound,
-  LifeBuoy,
-  MessageCircleQuestion,
-  Play,
-  Power,
-  RotateCcw,
-  SendHorizontal,
-  ShieldCheck,
-  Sparkles,
-  TimerReset,
-  X,
-  FileChartColumn,
-  Settings2,
-  type LucideIcon,
+  AppWindow, ArrowRight, ArrowUp, CloudDownload, Compass, FileChartColumn, FolderSearch, Globe2, KeyRound, Lock, MessageSquarePlus, Power,
+  Settings2, ShieldCheck, Timer, X, type LucideIcon,
 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { answer, detectLanguage, replyFor, starters, type AssistantReply, type AssistantSuggestion } from '../shared/assistant/engine';
+import { answer, leadAndRest, replyFor, starters, type AssistantReply, type AssistantSuggestion } from '../shared/assistant/engine';
 import type { AssistantAction, AssistantContext, AssistantTopic } from '../shared/assistant/knowledge';
 import { DICTIONARIES, type Dictionary } from '../shared/i18n';
 import type { Language } from '../shared/types';
+import { BuddyAvatar, BuddyGreeting, prefersReducedMotion } from './BuddyFace';
 
 const TOPIC_ICONS: Record<AssistantTopic, LucideIcon> = {
-  general: Sparkles,
-  shift: Play,
+  general: Compass,
+  shift: Timer,
   files: FolderSearch,
   apps: AppWindow,
   browsers: Globe2,
-  lock: TimerReset,
+  lock: Lock,
   pin: KeyRound,
   reports: FileChartColumn,
   updates: CloudDownload,
@@ -41,6 +23,22 @@ const TOPIC_ICONS: Record<AssistantTopic, LucideIcon> = {
   privacy: ShieldCheck,
   settings: Settings2,
 };
+
+function Suggestions({ items, onAsk }: { items: AssistantSuggestion[]; onAsk: (item: AssistantSuggestion) => void }) {
+  return (
+    <div className="zv-chat-chips">
+      {items.map((item) => {
+        const Icon = TOPIC_ICONS[item.topic];
+        return (
+          <button key={item.id} type="button" className="zv-chat-chip" onClick={() => onAsk(item)}>
+            <Icon size={15} strokeWidth={1.9} aria-hidden="true" />
+            {item.question}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 type Message =
   | { id: number; from: 'user'; text: string }
@@ -127,34 +125,32 @@ function RichText({ blocks, limit, caret = false }: { blocks: Block[]; limit: nu
   return <>{nodes}</>;
 }
 
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-}
-
-function AssistantAvatar({ size = 32, active = false }: { size?: number; active?: boolean }) {
-  return (
-    <span className="zv-assistant-avatar" data-active={active || undefined} style={{ width: size, height: size }} aria-hidden="true">
-      <Bot size={Math.round(size * 0.56)} strokeWidth={1.9} />
-    </span>
-  );
-}
-
 function AssistantBubble({
   message,
   dict,
+  last,
   onDone,
   onAsk,
   onAction,
 }: {
   message: Extract<Message, { from: 'assistant' }>;
   dict: Dictionary;
+  /** Suggestions are only offered under the newest answer. */
+  last: boolean;
   onDone: (id: number) => void;
   onAsk: (item: AssistantSuggestion) => void;
   onAction: (action: AssistantAction) => void;
 }) {
+  const { reply } = message;
   // Labels follow the language the answer is written in, not the UI language.
-  const a = (DICTIONARIES[message.reply.lang] ?? dict).assistant;
-  const blocks = useMemo(() => parseBlocks(message.reply.text), [message.reply.text]);
+  const a = (DICTIONARIES[reply.lang] ?? dict).assistant;
+  const { lead, rest } = useMemo(
+    () => (reply.whole ? { lead: reply.text, rest: '' } : leadAndRest(reply.text)),
+    [reply.whole, reply.text],
+  );
+  const [expanded, setExpanded] = useState(false);
+  const blocks = useMemo(() => parseBlocks(lead), [lead]);
+  const restBlocks = useMemo(() => parseBlocks(rest), [rest]);
   const total = useMemo(() => blockLength(blocks), [blocks]);
   const [shown, setShown] = useState(message.streaming ? 0 : total);
 
@@ -165,8 +161,8 @@ function AssistantBubble({
       onDone(message.id);
       return;
     }
-    // Writes the answer at a natural pace: about 1.2 seconds for a typical answer.
-    const step = Math.max(3, Math.ceil(total / 70));
+    // Writes the answer at a natural pace: under a second for a typical answer.
+    const step = Math.max(3, Math.ceil(total / 50));
     let written = 0;
     const timer = window.setInterval(() => {
       written = Math.min(total, written + step);
@@ -180,47 +176,30 @@ function AssistantBubble({
   }, [message.streaming, message.id, total, onDone]);
 
   const finished = shown >= total;
-  const { reply } = message;
-  const TopicIcon = TOPIC_ICONS[reply.topic];
 
   return (
-    <li className="zv-assistant-row" data-from="assistant">
-      <AssistantAvatar size={30} />
-      <div className="min-w-0 flex-1 space-y-2.5">
-        <div className="zv-assistant-bubble" data-from="assistant">
-          {reply.topic !== 'general' && (
-            <p className="zv-assistant-topic">
-              <TopicIcon size={12} strokeWidth={2.4} aria-hidden="true" />
-              {a.topics[reply.topic]}
-            </p>
-          )}
-          <div className="zv-assistant-text">
-            <RichText blocks={blocks} limit={shown} caret={!finished} />
-          </div>
+    <li className="zv-chat-answer">
+      <BuddyAvatar size={30} />
+      <div className="min-w-0 flex-1">
+        <div className="zv-assistant-text">
+          <RichText blocks={blocks} limit={shown} caret={!finished} />
+          {expanded && <RichText blocks={restBlocks} limit={Infinity} />}
         </div>
-        {finished && reply.action && (
-          <button type="button" className="zv-assistant-action" onClick={() => onAction(reply.action!)}>
-            {reply.action.label}
-            <ArrowUpRight size={15} strokeWidth={2.3} aria-hidden="true" />
-          </button>
-        )}
-        {finished && reply.related.length > 0 && (
-          <div className="zv-assistant-related">
-            <p className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
-              {reply.confidence === 'none' ? a.tryTheseTitle : a.relatedTitle}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {reply.related.map((item) => {
-                const Icon = TOPIC_ICONS[item.topic];
-                return (
-                  <button key={item.id} type="button" className="zv-assistant-chip" onClick={() => onAsk(item)}>
-                    <Icon size={13} aria-hidden="true" />
-                    {item.question}
-                  </button>
-                );
-              })}
-            </div>
+        {finished && ((rest && !expanded) || reply.action) && (
+          <div className="zv-chat-actions">
+            {reply.action && (
+              <button type="button" className="zv-chat-go" onClick={() => onAction(reply.action!)}>
+                {reply.action.label}
+                <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            )}
+            {rest && !expanded && (
+              <button type="button" className="zv-chat-more" onClick={() => setExpanded(true)}>{a.more}</button>
+            )}
           </div>
+        )}
+        {finished && last && reply.related.length > 0 && (
+          <Suggestions items={reply.related.slice(0, reply.entryId ? 2 : 3)} onAsk={onAsk} />
         )}
       </div>
     </li>
@@ -251,8 +230,6 @@ export function AssistantPanel({
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [thinking, setThinking] = useState(false);
-  const [thinkingStep, setThinkingStep] = useState(0);
-  const [thinkingLang, setThinkingLang] = useState<Language>(lang);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -283,15 +260,8 @@ export function AssistantPanel({
     const userId = nextId.current++;
     setMessages((current) => [...current, { id: userId, from: 'user', text: userText }]);
     setThinking(true);
-    setThinkingStep(0);
-    // The thinking steps are shown in the language of the question, like the answer.
-    setThinkingLang(detectLanguage(userText, lang));
-    // The Assistant "thinks" for a moment and shows its steps, so an answer never appears abruptly.
-    const delay = prefersReducedMotion() ? 0 : 1500 + Math.min(700, userText.length * 8);
-    if (delay > 0) {
-      window.setTimeout(() => setThinkingStep(1), Math.round(delay * 0.35));
-      window.setTimeout(() => setThinkingStep(2), Math.round(delay * 0.72));
-    }
+    // A short pause, so an answer never appears abruptly.
+    const delay = prefersReducedMotion() ? 0 : 650;
     window.setTimeout(() => {
       const reply = makeReply();
       setThinking(false);
@@ -304,7 +274,10 @@ export function AssistantPanel({
     const text = question.trim();
     if (!text || busy) return;
     setDraft('');
-    deliver(() => answer(text, contextRef.current, lang), text);
+    // Short follow-ups such as "more" or "take me there" are about the answer just given.
+    const previous = [...messages].reverse().find((message) => message.from === 'assistant');
+    const previousId = previous?.from === 'assistant' ? previous.reply.entryId : null;
+    deliver(() => answer(text, contextRef.current, lang, previousId), text);
   };
 
   const askSuggestion = (item: AssistantSuggestion) => {
@@ -330,23 +303,10 @@ export function AssistantPanel({
     }
   };
 
-  // The welcome view keeps it simple: one frequently asked question from each area.
-  const popular = useMemo(() => starters(lang).flatMap((group) => group.items.slice(0, 1)), [lang]);
+  // One question from each of the first areas, for a person who does not know what to ask.
+  const popular = useMemo(() => starters(lang).flatMap((group) => group.items.slice(0, 1)).slice(0, 3), [lang]);
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        className="zv-assistant-fab"
-        onClick={() => onOpenChange(true)}
-        aria-label={a.launcherLabel}
-        title={a.launcherLabel}
-      >
-        <MessageCircleQuestion size={24} strokeWidth={2} aria-hidden="true" />
-        <span className="zv-assistant-fab-label">{a.launcherShort}</span>
-      </button>
-    );
-  }
+  if (!open) return null;
 
   return (
     <section
@@ -356,102 +316,67 @@ export function AssistantPanel({
       aria-labelledby="assistant-title"
       onKeyDown={(event) => { if (event.key === 'Escape') onOpenChange(false); }}
     >
-      <header className="zv-assistant-header">
-        <span className="relative">
-          <AssistantAvatar size={40} active={busy} />
-          <span className="zv-assistant-online" aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 id="assistant-title" className="truncate text-[15px] font-semibold text-ink">{a.title}</h2>
-          <p className="truncate text-xs text-ink-3">{busy ? a.typing : a.statusOnline}</p>
-        </div>
+      <header className="zv-chat-header">
+        {messages.length > 0 && <BuddyAvatar size={36} active={busy} follow />}
+        <h2 id="assistant-title" className={messages.length > 0 ? undefined : 'sr-only'}>{a.title}</h2>
+        <span className="flex-1" />
         {messages.length > 0 && (
           <button type="button" className="zv-assistant-head-btn" onClick={() => { if (!busy) setMessages([]); }} aria-label={a.newChat} title={a.newChat}>
-            <RotateCcw size={16} aria-hidden="true" />
+            <MessageSquarePlus size={18} strokeWidth={1.9} aria-hidden="true" />
           </button>
         )}
         <button type="button" className="zv-assistant-head-btn" onClick={() => onOpenChange(false)} aria-label={dict.ui.closeLabel} title={dict.ui.closeLabel}>
-          <X size={17} aria-hidden="true" />
+          <X size={18} strokeWidth={1.9} aria-hidden="true" />
         </button>
       </header>
 
       <div ref={listRef} className="zv-assistant-body" role="log" aria-live="polite" aria-label={a.title}>
         {messages.length === 0 ? (
-          <div className="zv-assistant-welcome">
-            <div className="zv-assistant-hello">
-              <AssistantAvatar size={56} />
-              <p className="mt-4 text-[17px] font-semibold text-ink">{a.welcomeTitle}</p>
-              <p className="mt-1.5 max-w-[32ch] text-[13px] leading-relaxed text-ink-3">{a.welcomeDesc}</p>
-              <p className="zv-assistant-trust">
-                <ShieldCheck size={13} aria-hidden="true" />
-                {a.subtitle}
-              </p>
-            </div>
-            <div className="zv-assistant-card">
-              <p className="zv-assistant-card-title">{a.popularTitle}</p>
-              {popular.map((item) => {
-                const Icon = TOPIC_ICONS[item.topic];
-                return (
-                  <button key={item.id} type="button" className="zv-assistant-starter" onClick={() => askSuggestion(item)}>
-                    <span className="zv-assistant-starter-icon"><Icon size={14} strokeWidth={2.2} aria-hidden="true" /></span>
-                    <span className="min-w-0 flex-1 text-left">{item.question}</span>
-                    <ChevronRight size={16} className="shrink-0 opacity-50" aria-hidden="true" />
-                  </button>
-                );
-              })}
-            </div>
+          <div className="zv-chat-welcome">
+            <BuddyGreeting size={84} />
+            <p>{a.welcomeTitle}</p>
+            <Suggestions items={popular} onAsk={askSuggestion} />
           </div>
         ) : (
-          <ol className="space-y-4">
-            {messages.map((message) =>
+          <ol className="space-y-5">
+            {messages.map((message, index) =>
               message.from === 'user' ? (
-                <li key={message.id} className="zv-assistant-row" data-from="user">
-                  <div className="zv-assistant-bubble" data-from="user">{message.text}</div>
-                </li>
+                <li key={message.id} className="zv-chat-question">{message.text}</li>
               ) : (
                 <AssistantBubble
                   key={message.id}
                   message={message}
                   dict={dict}
+                  last={index === messages.length - 1 && !thinking}
                   onDone={finishStreaming}
                   onAsk={askSuggestion}
                   onAction={onAction}
                 />
               ))}
             {thinking && (
-              <li className="zv-assistant-row" data-from="assistant" aria-label={a.typing}>
-                <AssistantAvatar size={30} active />
-                <div className="zv-assistant-bubble zv-assistant-thinking" data-from="assistant">
-                  <span className="zv-assistant-typing" aria-hidden="true"><span /><span /><span /></span>
-                  <span key={thinkingStep} className="zv-assistant-thinking-label">{(DICTIONARIES[thinkingLang] ?? dict).assistant.thinkingSteps[thinkingStep]}</span>
-                  <span className="zv-assistant-thinking-bar" aria-hidden="true" />
-                </div>
+              <li className="zv-chat-answer" aria-label={a.typing}>
+                <BuddyAvatar size={30} active />
+                <span className="zv-assistant-typing" aria-hidden="true"><span /><span /><span /></span>
               </li>
             )}
           </ol>
         )}
       </div>
 
-      <form className="zv-assistant-composer" onSubmit={submit}>
-        <div className="zv-assistant-input">
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={draft}
-            maxLength={400}
-            placeholder={a.placeholder}
-            aria-label={a.placeholder}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={onInputKey}
-          />
-          <button type="submit" className="zv-assistant-send" disabled={!draft.trim() || busy} aria-label={a.send} title={a.send}>
-            <SendHorizontal size={17} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-        </div>
-        <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-ink-3">
-          <LifeBuoy size={12} aria-hidden="true" />
-          {a.footnote}
-        </p>
+      <form className="zv-chat-composer" onSubmit={submit}>
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={draft}
+          maxLength={400}
+          placeholder={a.placeholder}
+          aria-label={a.placeholder}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onInputKey}
+        />
+        <button type="submit" disabled={!draft.trim() || busy} aria-label={a.send} title={a.send}>
+          <ArrowUp size={19} strokeWidth={2.4} aria-hidden="true" />
+        </button>
       </form>
     </section>
   );

@@ -2,8 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
-  DetectedApp, DetectedFile, NotificationItem, ProtectionConfig, ShiftHistoryEntry, TrustedItem, WatchedFolder,
+  ClosedPeriod,
+  DetectedApp, DetectedFile, NotificationItem, ProtectionConfig, SettingId, SettingReading, ShiftHistoryEntry,
+  TrustedItem, WatchedFolder,
 } from '../shared/types';
+import { SETTING_IDS } from '../shared/systemSettings';
+import type { OsInstalledAppSnapshot } from './windowsHost';
 
 /** Salted scrypt hash of the optional owner PIN. The PIN itself is never stored or exported. */
 export interface OwnerPinRecord {
@@ -18,6 +22,8 @@ export interface LocalConfig {
   browserAutoDetect?: boolean;
   protection?: ProtectionConfig;
   ownerPin?: OwnerPinRecord;
+  /** The set of standard folders this file already knows; see DEFAULT_FOLDERS_VERSION in server.ts. */
+  foldersVersion?: number;
 }
 
 function isRecord(x: unknown): x is Record<string, unknown> {
@@ -39,6 +45,7 @@ function isTrusted(x: unknown): x is TrustedItem {
 function isShift(x: unknown): x is ShiftHistoryEntry {
   if (!isRecord(x)) return false;
   return ['id','shiftId','operatorLabel','startedAt','endedAt'].every(key => typeof x[key] === 'string') &&
+    (x.operatorName === undefined || typeof x.operatorName === 'string') &&
     ['filesKept','filesDeleted','appsReviewed','browsersCleared','lockCount'].every(key => typeof x[key] === 'number');
 }
 
@@ -106,6 +113,7 @@ export function readConfig(file: string): LocalConfig {
         typeof p.warningSeconds === 'number' ? {
           enabled: p.enabled, idleTimeoutMinutes: p.idleTimeoutMinutes, warningSeconds: p.warningSeconds,
         } : undefined,
+      foldersVersion: typeof value.foldersVersion === 'number' ? value.foldersVersion : undefined,
       ownerPin: isOwnerPinRecord(value.ownerPin) ? { salt: value.ownerPin.salt, hash: value.ownerPin.hash } : undefined,
     };
   } catch (error) {
@@ -114,7 +122,7 @@ export function readConfig(file: string): LocalConfig {
   }
 }
 
-function writeJsonAtomic(file: string, value: unknown, indent?: number): void {
+export function writeJsonAtomic(file: string, value: unknown, indent?: number): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
@@ -138,6 +146,7 @@ export interface StoredShift {
   version: 1;
   shiftId: string;
   operatorLabel: string;
+  operatorName?: string;
   startedAt: string;
   lockCount: number;
   files: DetectedFile[];
@@ -150,7 +159,16 @@ export interface StoredShift {
   /** Apps and browser accounts present when the shift started; null when not read yet. */
   baselineAppKeys: string[] | null;
   baselineBrowserIds: string[] | null;
+  /** The programs behind baselineAppKeys, and the Windows settings, as they were when the shift started. */
+  baselineApps: OsInstalledAppSnapshot[] | null;
+  baselineSettings: Array<[SettingId, SettingReading]> | null;
+  settingChanges: Array<[SettingId, { at: string; status: 'pending' | 'reviewed' }]>;
   clearedBrowserSessionIds: string[];
+  /** Browser accounts whose profile was opened during the shift. */
+  openedBrowserSessionIds: string[];
+  /** Last moment ZamuVault was known to run: every minute, and exactly when it closes. */
+  lastAliveAt: string | null;
+  closedPeriods: ClosedPeriod[];
 }
 
 const isString = (x: unknown): x is string => typeof x === 'string';
@@ -172,6 +190,17 @@ function isNotification(x: unknown): x is NotificationItem {
     typeof x.read === 'boolean';
 }
 
+const isSettingId = (x: string): x is SettingId => (SETTING_IDS as string[]).includes(x);
+const isReading = (x: unknown): x is SettingReading => isRecord(x) && isString(x.value) && isStringArray(x.items);
+
+function isAppSnapshot(x: unknown): x is OsInstalledAppSnapshot {
+  return isRecord(x) && ['key', 'name', 'installPath', 'publisher', 'appType', 'source'].every(key => isString(x[key]));
+}
+
+function isClosedPeriod(x: unknown): x is ClosedPeriod {
+  return isRecord(x) && [x.from, x.to].every(value => isString(value) && !Number.isNaN(Date.parse(value)));
+}
+
 export function shiftFileFor(configFile: string): string {
   return path.join(path.dirname(configFile), 'active-shift.json');
 }
@@ -188,6 +217,7 @@ export function readActiveShift(file: string): StoredShift | null {
       version: 1,
       shiftId: value.shiftId,
       operatorLabel: value.operatorLabel.slice(0, 40),
+      ...(isString(value.operatorName) ? { operatorName: value.operatorName.slice(0, 40) } : {}),
       startedAt: value.startedAt,
       lockCount: typeof value.lockCount === 'number' ? value.lockCount : 0,
       files: Array.isArray(value.files) ? value.files.filter(isDetectedFile) : [],
@@ -197,7 +227,17 @@ export function readActiveShift(file: string): StoredShift | null {
       folderNotices: pairs(value.folderNotices).filter((pair): pair is [string, string] => isString(pair[1])),
       baselineAppKeys: isStringArray(value.baselineAppKeys) ? value.baselineAppKeys : null,
       baselineBrowserIds: isStringArray(value.baselineBrowserIds) ? value.baselineBrowserIds : null,
+      baselineApps: Array.isArray(value.baselineApps) ? value.baselineApps.filter(isAppSnapshot) : null,
+      baselineSettings: Array.isArray(value.baselineSettings)
+        ? pairs(value.baselineSettings).filter((pair): pair is [SettingId, SettingReading] => isSettingId(pair[0]) && isReading(pair[1]))
+        : null,
+      settingChanges: pairs(value.settingChanges).filter(
+        (pair): pair is [SettingId, { at: string; status: 'pending' | 'reviewed' }] => isSettingId(pair[0]) &&
+          isRecord(pair[1]) && isString(pair[1].at) && (pair[1].status === 'pending' || pair[1].status === 'reviewed')),
       clearedBrowserSessionIds: isStringArray(value.clearedBrowserSessionIds) ? value.clearedBrowserSessionIds : [],
+      openedBrowserSessionIds: isStringArray(value.openedBrowserSessionIds) ? value.openedBrowserSessionIds : [],
+      lastAliveAt: isString(value.lastAliveAt) && !Number.isNaN(Date.parse(value.lastAliveAt)) ? value.lastAliveAt : null,
+      closedPeriods: Array.isArray(value.closedPeriods) ? value.closedPeriods.filter(isClosedPeriod).slice(-50) : [],
     };
   } catch (error) {
     console.error('Could not load the running ZamuVault shift:', error);

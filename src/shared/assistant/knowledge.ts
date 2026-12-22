@@ -1,4 +1,5 @@
 import type { NavSection } from '../types';
+import { GUIDE } from './guide';
 
 /**
  * What the ZamuVault Assistant knows. Every answer describes how this version of ZamuVault really
@@ -65,7 +66,7 @@ export interface KnowledgeEntry {
 const time = (iso: string | null, lang: AssistantLang) =>
   iso ? new Date(iso).toLocaleTimeString(lang === 'sw' ? 'sw-TZ' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
 
-export const KNOWLEDGE: KnowledgeEntry[] = [
+const PAGES: KnowledgeEntry[] = [
   // ── General ─────────────────────────────────────────────────────────────────────────────────
   {
     id: 'greeting',
@@ -74,9 +75,9 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     question: { sw: 'Habari!', en: 'Hello!' },
     answer: {
       sw: (ctx) =>
-        `Nzuri sana, karibu! Mimi ni **Msaidizi wa ZamuVault**. Naweza kukueleza jinsi ya kutumia kila sehemu ya ZamuVault, hatua kwa hatua.\n\n${ctx.shiftActive ? 'Kwa sasa **zamu inaendelea**.' : 'Kwa sasa **hakuna zamu inayoendelea**.'} Niulize chochote, kwa mfano "Ninaanzaje zamu?" au "PIN inafanya nini?".`,
+        `Nzuri sana, karibu! ${ctx.shiftActive ? '**Zamu inaendelea** sasa.' : 'Kwa sasa **hakuna zamu**.'} Nikusaidie nini?`,
       en: (ctx) =>
-        `Hello and welcome! I am the **ZamuVault Assistant**. I can explain how every part of ZamuVault works, step by step.\n\n${ctx.shiftActive ? 'A **shift is running** right now.' : 'There is **no shift running** right now.'} Ask me anything, for example "How do I start a shift?" or "What does the PIN do?".`,
+        `Hello and welcome! ${ctx.shiftActive ? 'A **shift is running** now.' : 'There is **no shift** right now.'} How can I help?`,
     },
     related: ['what-is', 'shift-start', 'capabilities'],
   },
@@ -97,8 +98,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['wewe ni nani', 'unaweza nini', 'unaweza kunisaidia', 'unafanya nini', 'msaidizi', 'nisaidie', 'saidia', 'who are you', 'what can you do', 'help', 'assistant', 'msaada wa nini'],
     question: { sw: 'Unaweza kunisaidia nini?', en: 'What can you help me with?' },
     answer: {
-      sw: 'Mimi ni **Msaidizi wa ZamuVault**. Ninajua kila sehemu ya programu hii na ninafanya kazi ndani ya kompyuta yako, bila intaneti. Naweza kukusaidia:\n\n- Kuanza na kumaliza **zamu**, na kukabidhi kompyuta salama\n- Kukagua **faili**, **programu** na **vivinjari** vipya\n- **Kujifunga kiotomatiki**, **PIN ya mmiliki** na usalama\n- **Ripoti**, **nakala rudufu** na **sasisho**\n- Kukueleza hali ya sasa ya kompyuta hii\n\nNikimaliza kujibu, mara nyingi nitakupa kitufe cha kukupeleka moja kwa moja mahali husika.',
-      en: 'I am the **ZamuVault Assistant**. I know every part of this app and I work inside your computer, without the internet. I can help you:\n\n- Start and end a **shift**, and hand the computer over safely\n- Review new **files**, **apps** and **browsers**\n- **Auto-lock**, the **owner PIN** and security\n- **Reports**, **backups** and **updates**\n- Explain the current state of this computer\n\nAfter an answer I often give you a button that takes you straight to the right place.',
+      sw: 'Mimi ni **Msaidizi wa ZamuVault**. Niulize kuhusu:\n\n- **Zamu** na kukabidhi kompyuta\n- **Faili**, **programu** na **vivinjari**\n- **Kujifunga**, **PIN** na usalama\n- **Ripoti** na **sasisho**\n\nNajibu ndani ya kompyuta hii, bila intaneti. Bonyeza **F1** kunifungua wakati wowote.',
+      en: 'I am the **ZamuVault Assistant**. Ask me about:\n\n- **Shifts** and handing over the computer\n- **Files**, **apps** and **browsers**\n- **Auto-lock**, the **PIN** and security\n- **Reports** and **updates**\n\nI answer inside this computer, without the internet. Press **F1** to open me at any time.',
     },
     related: ['what-is', 'shift-status', 'privacy'],
   },
@@ -108,8 +109,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['zamuvault ni nini', 'ni nini zamuvault', 'what is zamuvault', 'kazi ya zamuvault', 'zamuvault inafanya nini', 'what does zamuvault', 'madhumuni', 'lengo la', 'inafanya kazi gani', 'kuhusu zamuvault', 'about zamuvault', ['zamuvault', 0.5]],
     question: { sw: 'ZamuVault ni nini?', en: 'What is ZamuVault?' },
     answer: {
-      sw: '**ZamuVault** ni msaidizi wa kukabidhi kompyuta ya pamoja kwa usalama, kwa mfano kompyuta ya ofisi, maktaba au stesheni ya kazi inayotumiwa na watu kwa zamu.\n\nUnapoanza **zamu**, ZamuVault inafuatilia:\n\n- **Faili mpya** kwenye Downloads na folda ulizowasha\n- **Programu mpya** zinazosakinishwa\n- **Chrome na Edge** zilizo wazi na wasifu wake\n\nKabla ya kumkabidhi mtu mwingine, unakagua vilivyoongezeka, unamaliza zamu, na anayefuata anaanza na kompyuta safi. Data yote inabaki kwenye kompyuta hii.',
-      en: '**ZamuVault** helps you hand over a shared computer safely, for example an office, library or workstation PC that people use in shifts.\n\nWhen you start a **shift**, ZamuVault keeps track of:\n\n- **New files** in Downloads and the folders you switched on\n- **New apps** that get installed\n- **Chrome and Edge** windows that are open, and their profiles\n\nBefore handing over, you review what was added, end the shift, and the next person starts with a clean computer. All data stays on this computer.',
+      sw: '**ZamuVault** ni msaidizi wa kukabidhi kompyuta ya pamoja kwa usalama, kwa mfano kompyuta ya ofisi, maktaba au stesheni ya kazi inayotumiwa na watu kwa zamu.\n\nUnapoanza **zamu**, ZamuVault inafuatilia:\n\n- **Faili mpya** kwenye Downloads, Desktop, Documents na folda nyingine\n- **Programu** zinazosakinishwa au kuondolewa\n- **Mipangilio ya usalama ya Windows**, kama firewall na kinga ya virusi\n- **Chrome na Edge** zilizo wazi na wasifu wake\n\nKabla ya kumkabidhi mtu mwingine, unakagua vilivyoongezeka, unamaliza zamu, na anayefuata anaanza na kompyuta safi. Data yote inabaki kwenye kompyuta hii.',
+      en: '**ZamuVault** helps you hand over a shared computer safely, for example an office, library or workstation PC that people use in shifts.\n\nWhen you start a **shift**, ZamuVault keeps track of:\n\n- **New files** in Downloads, Desktop, Documents and other folders\n- **Apps** that get installed or uninstalled\n- **Windows safety settings**, such as the firewall and virus protection\n- **Chrome and Edge** windows that are open, and their profiles\n\nBefore handing over, you review what was added, end the shift, and the next person starts with a clean computer. All data stays on this computer.',
     },
     related: ['shift-start', 'shift-end', 'privacy'],
   },
@@ -158,8 +159,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['anza zamu', 'kuanza zamu', 'kuanzisha zamu', 'nianze zamu', 'ninaanzaje', 'nitaanzaje', 'zamu mpya', 'start shift', 'start a shift', 'begin shift', 'begin a shift', 'new shift', ['anza', 1.2], ['=start', 1.2], ['=begin', 1]],
     question: { sw: 'Ninaanzaje zamu?', en: 'How do I start a shift?' },
     answer: {
-      sw: '1. Bonyeza **Anza Zamu**: iko kwenye **Nyumbani**, juu ya menyu ya kushoto, au kwenye menyu ya tray.\n2. Kuanzia hapo ZamuVault inafuatilia faili mpya, programu mpya na vivinjari.\n3. Mkabidhi mtumiaji kompyuta.\n\nUnaweza pia kubofya kulia aikoni ya ZamuVault kwenye taskbar na kuchagua **Anza zamu**.\n\nKidokezo: hakikisha **Downloads** au folda unazotaka zimewashwa kwenye **Mipangilio → Folda Zinazofuatiliwa** kabla ya kuanza.',
-      en: '1. Press **Start Shift**: it is on **Home**, at the top of the left menu, or in the tray menu.\n2. From then on ZamuVault tracks new files, new apps and browsers.\n3. Hand the computer to the user.\n\nYou can also right-click the ZamuVault icon on the taskbar and choose **Start shift**.\n\nTip: make sure **Downloads** or the folders you need are switched on in **Settings → Watched folders** before you start.',
+      sw: '1. Bonyeza **Anza Zamu**: iko kwenye **Nyumbani**, juu ya menyu ya kushoto, au kwenye menyu ya tray.\n2. Andika **jina la anayeshika zamu** ukitaka lionekane kwenye ripoti (si lazima), kisha bonyeza **Anza Zamu**.\n3. Kuanzia hapo ZamuVault inafuatilia faili mpya, programu, mipangilio ya usalama ya Windows na vivinjari.\n4. Mkabidhi mtumiaji kompyuta.\n\nUnaweza pia kubofya kulia aikoni ya ZamuVault kwenye taskbar na kuchagua **Anza zamu**.\n\nFolda za kawaida za Windows (Downloads, Desktop, Documents, Pictures, Videos na Music) zimewashwa tayari. Nyingine unaziongeza kwenye **Mipangilio → Folda Zinazofuatiliwa**.',
+      en: '1. Press **Start Shift**: it is on **Home**, at the top of the left menu, or in the tray menu.\n2. Type **who is taking the shift** if you want the name in the report (optional), then press **Start Shift**.\n3. From then on ZamuVault tracks new files, apps, Windows safety settings and browsers.\n4. Hand the computer to the user.\n\nYou can also right-click the ZamuVault icon on the taskbar and choose **Start shift**.\n\nThe usual Windows folders (Downloads, Desktop, Documents, Pictures, Videos and Music) are already on. Add others in **Settings → Watched folders**.',
     },
     action: { kind: 'section', section: 'overview', label: { sw: 'Nenda Nyumbani', en: 'Go to Home' } },
     related: ['shift-end', 'folders', 'shift-status'],
@@ -170,8 +171,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['maliza zamu', 'kumaliza zamu', 'nimalize zamu', 'funga zamu', 'kufunga zamu', 'end shift', 'end the shift', 'finish shift', 'close shift', 'stop shift', 'kukabidhi', 'kabidhi', 'handover', 'hand over', 'nakabidhi', ['maliza', 1.5], ['=finish', 1]],
     question: { sw: 'Ninamalizaje zamu na kukabidhi?', en: 'How do I end a shift and hand over?' },
     answer: {
-      sw: '1. Bonyeza **Maliza Zamu** (juu kulia, au kwenye **Nyumbani**).\n2. Mwongozo unakuonyesha **faili mpya**, **programu mpya** na **Chrome & Edge**.\n3. Chagua cha kufanya na faili zinazosubiri: ziache, zihamishe kwenye **Recycle Bin**, au ziache zilivyo.\n4. Kama unataka, weka programu mpya kwenye orodha ya vinavyoaminika, omba Windows ifunge vivinjari, na ufunge skrini ya Windows.\n5. Bonyeza **Maliza zamu**.\n\nZamu inahifadhiwa kwenye **Ripoti**. Kama PIN ya mmiliki imewekwa, utaombwa PIN.',
-      en: '1. Press **End Shift** (top right, or on **Home**).\n2. The guide shows **new files**, **new apps** and **Chrome & Edge**.\n3. Choose what to do with waiting files: keep them, move them to the **Recycle Bin**, or leave them as they are.\n4. Optionally trust the new apps, ask Windows to close the browsers, and lock the Windows screen.\n5. Press **End shift**.\n\nThe shift is saved in **Reports**. If an owner PIN is set, you are asked for it.',
+      sw: '1. Bonyeza **Maliza Zamu** (juu kulia, au kwenye **Nyumbani**).\n2. Mwongozo unakuonyesha **faili mpya**, **programu**, **mipangilio ya Windows iliyobadilika** na **Chrome & Edge**.\n3. Chagua cha kufanya na faili zinazosubiri: ziache, zihamishe kwenye **Recycle Bin**, au ziache zilivyo.\n4. Kama unataka, weka programu mpya kwenye orodha ya vinavyoaminika, omba Windows ifunge vivinjari, na ufunge skrini ya Windows.\n5. Bonyeza **Maliza zamu**.\n\nZamu inahifadhiwa kwenye **Ripoti**. Kama PIN ya mmiliki imewekwa, utaombwa PIN.',
+      en: '1. Press **End Shift** (top right, or on **Home**).\n2. The guide shows **new files**, **apps**, **changed Windows settings** and **Chrome & Edge**.\n3. Choose what to do with waiting files: keep them, move them to the **Recycle Bin**, or leave them as they are.\n4. Optionally trust the new apps, ask Windows to close the browsers, and lock the Windows screen.\n5. Press **End shift**.\n\nThe shift is saved in **Reports**. If an owner PIN is set, you are asked for it.',
     },
     action: { kind: 'endShift', label: { sw: 'Fungua Maliza Zamu', en: 'Open End Shift' } },
     related: ['readiness', 'files-delete', 'reports'],
@@ -182,8 +183,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['utayari', 'tayari kukabidhi', 'orodha ya kukabidhi', 'checklist', 'ready to hand', 'readiness', 'kompyuta safi', 'clean computer', 'asilimia'],
     question: { sw: 'Utayari wa kukabidhi unamaanisha nini?', en: 'What does handover readiness mean?' },
     answer: {
-      sw: '**Utayari wa kukabidhi** kwenye Nyumbani unaonyesha kama kompyuta iko safi kwa mtu anayefuata. Unakamilika pale:\n\n- Hakuna **faili** inayosubiri uamuzi\n- Hakuna **programu mpya** inayosubiri ukaguzi\n- **Chrome na Edge** zimefungwa\n- Folda zinafuatiliwa na **kujifunga kiotomatiki** kumewashwa\n\nKila hatua ina kitufe cha kuifungua moja kwa moja.',
-      en: '**Handover readiness** on Home shows whether the computer is clean for the next person. It is complete when:\n\n- No **file** is waiting for a decision\n- No **new app** is waiting for review\n- **Chrome and Edge** are closed\n- Folders are watched and **auto-lock** is on\n\nEach step has a button that opens it directly.',
+      sw: '**Utayari wa kukabidhi** kwenye Nyumbani unaonyesha kama kompyuta iko safi kwa mtu anayefuata. Unakamilika pale:\n\n- Hakuna **faili** inayosubiri uamuzi\n- Hakuna **programu mpya** inayosubiri ukaguzi\n- Hakuna **mpangilio wa Windows** uliobadilika bila kukaguliwa\n- **Chrome na Edge** zimefungwa na wasifu wake umekaguliwa\n- Angalau **folda** moja inafuatiliwa\n\nKila hatua ina kitufe cha kuifungua moja kwa moja.',
+      en: '**Handover readiness** on Home shows whether the computer is clean for the next person. It is complete when:\n\n- No **file** is waiting for a decision\n- No **new app** is waiting for review\n- No changed **Windows setting** is waiting for review\n- **Chrome and Edge** are closed and their profiles reviewed\n- At least one **folder** is watched\n\nEach step has a button that opens it directly.',
     },
     action: { kind: 'section', section: 'overview', label: { sw: 'Tazama orodha', en: 'View the checklist' } },
     related: ['shift-end', 'files-review', 'lock-auto'],
@@ -196,8 +197,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['faili mpya', 'new files', 'new file', 'ukaguzi', 'review', 'kukagua faili', 'kagua faili', 'faili zinaonekana', 'kugundua faili', 'detect', 'downloads', 'vilivyopakuliwa', 'files page', ['faili', 1], ['=file', 1], ['=files', 1]],
     question: { sw: 'Faili mpya zinakaguliwaje?', en: 'How are new files reviewed?' },
     answer: {
-      sw: 'Wakati wa zamu, kila faili jipya kwenye **Downloads** au folda uliyowasha linaonekana kwenye ukurasa wa **Ukaguzi**, sekunde chache baada ya kumaliza kuandikwa.\n\nKwa kila faili unaweza:\n\n- **Iache**: faili linabaki na linawekwa kama limekaguliwa\n- **Ondoa**: kuhamisha kwenye **Recycle Bin** au kufuta kabisa\n- **Amini jina hili**: lisiletewe arifa tena\n\nUnaweza kuchagua faili nyingi kwa pamoja, kutafuta kwa jina, na kuchuja: Zote, Zinazosubiri, Zilizohifadhiwa, Zilizofutwa. **Kagua Sasa** inalazimisha ukaguzi wa haraka.',
-      en: 'During a shift, every new file in **Downloads** or a folder you switched on appears on the **Review** page a few seconds after it finishes writing.\n\nFor each file you can:\n\n- **Keep**: the file stays and is marked as reviewed\n- **Remove**: move it to the **Recycle Bin** or delete it permanently\n- **Trust this name**: no more alerts for it\n\nYou can select many files at once, search by name and filter: All, Pending, Kept, Deleted. **Scan Now** forces a quick check.',
+      sw: 'Wakati wa zamu, kila faili jipya kwenye folda zinazofuatiliwa (kwa mfano **Downloads**, **Desktop** na **Documents**) linaonekana kwenye ukurasa wa **Ukaguzi**, sekunde chache baada ya kumaliza kuandikwa.\n\nKwa kila faili unaweza:\n\n- **Iache**: faili linabaki na linawekwa kama limekaguliwa\n- **Ondoa**: kuhamisha kwenye **Recycle Bin** au kufuta kabisa\n- **Amini jina hili**: lisiletewe arifa tena\n\nUnaweza kuchagua faili nyingi kwa pamoja, kutafuta kwa jina, na kuchuja: Zote, Zinazosubiri, Zilizohifadhiwa, Zilizofutwa. **Kagua Sasa** inalazimisha ukaguzi wa haraka.',
+      en: 'During a shift, every new file in a watched folder (for example **Downloads**, **Desktop** and **Documents**) appears on the **Review** page a few seconds after it finishes writing.\n\nFor each file you can:\n\n- **Keep**: the file stays and is marked as reviewed\n- **Remove**: move it to the **Recycle Bin** or delete it permanently\n- **Trust this name**: no more alerts for it\n\nYou can select many files at once, search by name and filter: All, Pending, Kept, Deleted. **Scan Now** forces a quick check.',
     },
     action: { kind: 'section', section: 'files', label: { sw: 'Fungua Ukaguzi', en: 'Open Review' } },
     related: ['files-delete', 'files-missing', 'folders'],
@@ -232,8 +233,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['ongeza folda', 'folda nyingine', 'kuongeza folda', 'add folder', 'add a folder', 'watch folder', 'watch a folder', 'fuatilia folda', 'folda zinazofuatiliwa', 'watched folders', 'chagua folda', 'ondoa folda', 'remove folder', 'washa downloads', ['folda', 1.5], ['folder', 1.5], ['folders', 1.5]],
     question: { sw: 'Ninaongezaje folda ya kufuatiliwa?', en: 'How do I add a folder to watch?' },
     answer: {
-      sw: '1. Fungua **Mipangilio → Folda Zinazofuatiliwa**.\n2. Bonyeza **Chagua folda** na uchague folda, au andika njia yake na jina fupi kisha **Ongeza**.\n3. Tumia kitufe cha kila folda kuiwasha au kuisitisha.\n\n**Downloads** ni folda ya Windows: unaweza kuizima lakini huwezi kuiondoa. Kwa usalama ZamuVault inakataa diski nzima au folda za programu; chagua folda ya mtumiaji kama Desktop au Documents. Wakati wa zamu, kusitisha au kuondoa folda kunahitaji PIN ya mmiliki kama imewekwa.',
-      en: '1. Open **Settings → Watched folders**.\n2. Press **Choose folder** and pick a folder, or type its path and a short name, then **Add**.\n3. Use each folder\'s switch to turn it on or pause it.\n\n**Downloads** is a Windows folder: you can switch it off but not remove it. For safety ZamuVault refuses a whole drive or program folders; pick a user folder such as Desktop or Documents. During a shift, pausing or removing a folder needs the owner PIN if one is set.',
+      sw: '1. Fungua **Mipangilio → Folda Zinazofuatiliwa**.\n2. Bonyeza **Chagua folda** na uchague folda, au andika njia yake na jina fupi kisha **Ongeza**.\n3. Tumia kitufe cha kila folda kuiwasha au kuisitisha.\n\n**Downloads, Desktop, Documents, Pictures, Videos na Music** zimewashwa tayari: unaweza kuzizima lakini huwezi kuziondoa. Kwa usalama ZamuVault inakataa diski nzima au folda za programu. Wakati wa zamu, kusitisha au kuondoa folda kunahitaji PIN ya mmiliki kama imewekwa.',
+      en: '1. Open **Settings → Watched folders**.\n2. Press **Choose folder** and pick a folder, or type its path and a short name, then **Add**.\n3. Use each folder\'s switch to turn it on or pause it.\n\n**Downloads, Desktop, Documents, Pictures, Videos and Music** are already on: you can switch them off but not remove them. For safety ZamuVault refuses a whole drive or program folders. During a shift, pausing or removing a folder needs the owner PIN if one is set.',
     },
     action: { kind: 'section', section: 'settings', anchor: 'settings-folders', label: { sw: 'Fungua Folda Zinazofuatiliwa', en: 'Open Watched folders' } },
     related: ['files-review', 'files-missing', 'trusted'],
@@ -258,8 +259,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['programu mpya', 'new app', 'new apps', 'installed app', 'imesakinishwa', 'zimesakinishwa', 'kusakinisha', 'installer', 'installers', 'kisakinishi', 'visakinishi', 'msi', 'msix', 'exe', 'software', 'apps page', ['programu', 1.2], ['=app', 0.6], ['=apps', 1]],
     question: { sw: 'ZamuVault inagunduaje programu mpya?', en: 'How does ZamuVault detect new apps?' },
     answer: {
-      sw: 'Wakati wa zamu, ukurasa wa **Programu** unaonyesha:\n\n- **Programu zilizosakinishwa** kwenye Windows tangu zamu ianze, pamoja na mchapishaji na njia yake\n- **Visakinishi** vipya (MSI, MSIX, EXE) vilivyohifadhiwa kwenye folda zinazofuatiliwa\n\nKwa kila moja chagua **Amini** (ni sawa kubaki) au **Ondoa**. Programu ya Windows huondolewa kupitia **Fungua mipangilio ya Windows**, kwa sababu Windows ndiyo inayoiondoa.',
-      en: 'During a shift, the **Apps** page shows:\n\n- **Apps installed** on Windows since the shift started, with publisher and path\n- New **installers** (MSI, MSIX, EXE) saved in watched folders\n\nFor each one choose **Trust** (fine to keep) or **Remove**. A Windows app is removed through **Open Windows settings**, because Windows itself uninstalls it.',
+      sw: 'Wakati wa zamu, ukurasa wa **Programu** unaonyesha:\n\n- **Programu zilizosakinishwa** kwenye Windows tangu zamu ianze, pamoja na mchapishaji na njia yake\n- **Visakinishi** vipya (MSI, MSIX, EXE) vilivyohifadhiwa kwenye folda zinazofuatiliwa\n- **Programu zilizoondolewa** kwenye Windows wakati wa zamu\n- **Mipangilio ya usalama ya Windows** na mabadiliko yake\n\nKwa kila moja chagua **Amini** (ni sawa kubaki) au **Ondoa**. Programu ya Windows huondolewa kupitia **Fungua mipangilio ya Windows**, kwa sababu Windows ndiyo inayoiondoa.',
+      en: 'During a shift, the **Apps** page shows:\n\n- **Apps installed** on Windows since the shift started, with publisher and path\n- New **installers** (MSI, MSIX, EXE) saved in watched folders\n- **Apps uninstalled** from Windows during the shift\n- **Windows safety settings** and their changes\n\nFor each one choose **Trust** (fine to keep) or **Remove**. A Windows app is removed through **Open Windows settings**, because Windows itself uninstalls it.',
     },
     action: { kind: 'section', section: 'apps', label: { sw: 'Fungua Programu', en: 'Open Apps' } },
     related: ['apps-remove', 'trusted', 'shift-end'],
@@ -358,8 +359,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['weka pin', 'kuweka pin', 'pin ya mmiliki', 'owner pin', 'set pin', 'set a pin', 'badilisha pin', 'change pin', 'ondoa pin', 'remove pin', 'usalama wa mmiliki', 'linda mipangilio', 'protect settings', ['=pin', 1.5]],
     question: { sw: 'PIN ya mmiliki inafanya nini, na ninaiwekaje?', en: 'What does the owner PIN do, and how do I set it?' },
     answer: {
-      sw: (ctx) => `**PIN ya mmiliki** inazuia mtumiaji kubadilisha mambo muhimu bila ruhusa yako. Ikiwekwa, inahitajika ili:\n\n- **Kumaliza zamu**\n- Kuzima ufuatiliaji wa folda au vivinjari, au kuzima kujifunga, wakati wa zamu\n- **Kufuta historia** ya zamu na **kurejesha mipangilio**\n- Kubadilisha au kuondoa PIN yenyewe\n\nIweke kwenye **Mipangilio → Usalama wa mmiliki**: tarakimu **4 hadi 8**, kisha uirudie. PIN haihifadhiwi kama ilivyo wala haionyeshwi popote.\n\nKwa sasa PIN ${ctx.pinEnabled ? '**imewekwa** ✓' : '**haijawekwa**. Inapendekezwa uiweke.'}`,
-      en: (ctx) => `The **owner PIN** stops a user from changing important things without your permission. When set, it is needed to:\n\n- **End a shift**\n- Switch off folder or browser monitoring, or auto-lock, during a shift\n- **Clear shift history** and **restore settings**\n- Change or remove the PIN itself\n\nSet it in **Settings → Owner security**: **4 to 8** digits, then repeat it. The PIN is never stored as typed and is never shown anywhere.\n\nRight now the PIN is ${ctx.pinEnabled ? '**set** ✓' : '**not set**. Setting one is recommended.'}`,
+      sw: (ctx) => `**PIN ya mmiliki** inazuia mtumiaji kubadilisha mambo muhimu bila ruhusa yako. Ikiwekwa, inahitajika ili:\n\n- **Kumaliza zamu**\n- Kuzima ufuatiliaji wa folda au vivinjari, kuzima kujifunga au **kuongeza muda wake**, wakati wa zamu\n- Kuzima **kujifungua Windows ikiwaka**\n- **Kuona na kufuta historia** ya zamu zilizopita\n- **Kuhifadhi nakala rudufu** na **kurejesha mipangilio**\n- Kubadilisha au kuondoa PIN yenyewe\n\nIweke kwenye **Mipangilio → Usalama wa mmiliki**: tarakimu **4 hadi 8**, kisha uirudie. PIN haihifadhiwi kama ilivyo wala haionyeshwi popote.\n\nKwa sasa PIN ${ctx.pinEnabled ? '**imewekwa** ✓' : '**haijawekwa**. Inapendekezwa uiweke.'}`,
+      en: (ctx) => `The **owner PIN** stops a user from changing important things without your permission. When set, it is needed to:\n\n- **End a shift**\n- Switch off folder or browser monitoring, or switch off or **lengthen auto-lock**, during a shift\n- Stop ZamuVault from **opening with Windows**\n- **See and clear** the history of past shifts\n- **Save a backup** and **restore settings**\n- Change or remove the PIN itself\n\nSet it in **Settings → Owner security**: **4 to 8** digits, then repeat it. The PIN is never stored as typed and is never shown anywhere.\n\nRight now the PIN is ${ctx.pinEnabled ? '**set** ✓' : '**not set**. Setting one is recommended.'}`,
     },
     action: { kind: 'section', section: 'settings', anchor: 'settings-security', label: { sw: 'Fungua Usalama wa mmiliki', en: 'Open Owner security' } },
     related: ['pin-locked', 'pin-forgot', 'shift-end'],
@@ -394,11 +395,35 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['ripoti', 'report', 'reports', 'historia', 'history', 'csv', 'pdf', 'chapisha', 'print', 'excel', 'zamu zilizopita', 'previous shifts', 'past shifts', 'takwimu', 'statistics', 'zilizopita', 'zamu za jana', '=jana', 'yesterday', 'zamu zilizokamilika'],
     question: { sw: 'Ninapataje ripoti ya zamu?', en: 'How do I get a shift report?' },
     answer: {
-      sw: 'Ukurasa wa **Ripoti** unaonyesha **zamu ya sasa** na **historia ya zamu zilizopita**: muda, faili zilizoachwa na zilizoondolewa, programu, vivinjari na mara skrini ilipofungwa.\n\n- **Hifadhi CSV**: faili la kufungua kwenye Excel\n- **Chapisha / PDF**: chapisha au hifadhi kama PDF\n\nZamu **8** za karibuni zinaonekana kwanza, na hadi **25** zinahifadhiwa kwenye kompyuta hii. Ripoti zinatengenezwa hapa hapa na hazitumwi mtandaoni.',
-      en: 'The **Reports** page shows the **current shift** and the **history of past shifts**: duration, files kept and removed, apps, browsers and how often the screen was locked.\n\n- **Save CSV**: a file to open in Excel\n- **Print / PDF**: print or save as PDF\n\nThe latest **8** shifts show first, and up to **25** are kept on this computer. Reports are made right here and never sent online.',
+      sw: 'Ukurasa wa **Ripoti** unaonyesha **zamu ya sasa** na **historia ya zamu zilizopita**: muda, faili zilizoachwa na zilizoondolewa, programu, vivinjari na mara skrini ilipofungwa. **Kumbukumbu za matumizi** zinaonyesha kila tukio na saa yake, hata kwa zamu iliyopita.\n\n- **Hifadhi CSV**: faili la kufungua kwenye Excel\n- **Chapisha / PDF**: chapisha au hifadhi kama PDF\n\nZamu **8** za karibuni zinaonekana kwanza, na hadi **25** zinahifadhiwa kwenye kompyuta hii. PIN ya mmiliki ikiwekwa, zamu zilizopita zinafunguliwa kwa PIN na zinajifunga ukiondoka. Ripoti zinatengenezwa hapa hapa na hazitumwi mtandaoni.',
+      en: 'The **Reports** page shows the **current shift** and the **history of past shifts**: duration, files kept and removed, apps, browsers and how often the screen was locked. The **activity record** shows every event with its time, for past shifts too.\n\n- **Save CSV**: a file to open in Excel\n- **Print / PDF**: print or save as PDF\n\nThe latest **8** shifts show first, and up to **25** are kept on this computer. With an owner PIN, past shifts open with the PIN and close again when you leave. Reports are made right here and never sent online.',
     },
     action: { kind: 'section', section: 'reports', label: { sw: 'Fungua Ripoti', en: 'Open Reports' } },
     related: ['history-clear', 'backup', 'shift-end'],
+  },
+  {
+    id: 'safety-settings',
+    topic: 'apps',
+    keywords: ['firewall', 'tamper', 'tamper protection', 'antivirus', 'defender', 'kinga ya virusi', 'mipangilio ya usalama', 'safety settings', 'windows settings changed', 'mpangilio umebadilika', 'uac', 'remote desktop', 'dns', 'proxy', 'hosts', 'startup programs', 'programu zinazojiwasha', 'si salama', 'at risk'],
+    question: { sw: 'ZamuVault inalindaje mipangilio ya Windows?', en: 'How does ZamuVault protect the Windows settings?' },
+    answer: {
+      sw: 'Zamu ikianza, ZamuVault inakumbuka hali ya mipangilio kumi ya usalama: firewall, kinga ya virusi, Tamper Protection, UAC, Remote Desktop, programu zinazojiwasha, proxy, DNS, faili la hosts na kivinjari chaguo-msingi.\n\n- Kitu **kikibadilika**, unapata arifa inayoonyesha kilivyokuwa na kilivyo sasa\n- Kilicho hatarini kinaandikwa **Si salama**, hata kama kilikuwa hivyo kabla ya zamu\n- **Fungua Windows** inakupeleka kwenye ukurasa wa kukirekebisha\n\nZamuVault **inaona na kukujulisha**. Haizuii mabadiliko na haibadilishi chochote yenyewe.',
+      en: 'When a shift starts, ZamuVault remembers ten safety settings: firewall, virus protection, Tamper Protection, UAC, Remote Desktop, startup programs, proxy, DNS, the hosts file and the default browser.\n\n- When one **changes**, you get an alert that shows how it was and how it is now\n- Anything unsafe is marked **At risk**, even if it was like that before the shift\n- **Open in Windows** takes you to the page where you can fix it\n\nZamuVault **sees and tells you**. It does not block changes and never changes anything itself.',
+    },
+    action: { kind: 'section', section: 'apps', label: { sw: 'Fungua Programu', en: 'Open Apps' } },
+    related: ['activity-record', 'privacy', 'shift-end'],
+  },
+  {
+    id: 'activity-record',
+    topic: 'reports',
+    keywords: ['kumbukumbu', 'kumbukumbu za matumizi', 'activity record', 'activity log', 'nani alifanya', 'who did', 'saa ya tukio', 'matukio', 'events', 'timeline', 'records'],
+    question: { sw: 'Kumbukumbu za matumizi zinarekodi nini?', en: 'What does the activity record keep?' },
+    answer: {
+      sw: '**Kumbukumbu za matumizi** kwenye **Ripoti** zinaandika kila tukio la zamu na saa yake: faili mpya na maamuzi yako, programu, mipangilio ya Windows, vivinjari na akaunti, skrini kufungwa, kompyuta kulala, na PIN isiyo sahihi.\n\n- Chuja kwa aina, au fungua kumbukumbu ya **zamu iliyopita** kutoka kwenye historia (kwa PIN kama imewekwa)\n- Zinaingia pia kwenye **PDF** na **CSV**\n\nZinaandikwa **wakati wa zamu tu**, zinabaki kwenye kompyuta hii, na hazina tovuti, unachoandika wala yaliyomo kwenye faili. Ukifuta historia, zinafutwa nayo.',
+      en: 'The **activity record** in **Reports** writes down every event of a shift with its time: new files and your decisions, apps, Windows settings, browsers and accounts, screen locks, sleep, and wrong PIN entries.\n\n- Filter by kind, or open the record of a **past shift** from the history (with the PIN if one is set)\n- It is part of the **PDF** and **CSV** too\n\nIt is written **only during a shift**, stays on this computer, and never holds websites, typing or file contents. Clearing the history clears it too.',
+    },
+    action: { kind: 'section', section: 'reports', label: { sw: 'Fungua Ripoti', en: 'Open Reports' } },
+    related: ['reports', 'safety-settings', 'privacy'],
   },
   {
     id: 'history-clear',
@@ -420,8 +445,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['sasisho', 'kusasisha', ['sasish', 1.5], 'update', 'updates', 'updating', 'upgrade', 'toleo jipya', 'new version', 'latest version', 'wingu', 'cloud icon', 'microsoft store'],
     question: { sw: 'ZamuVault inasasishwaje?', en: 'How is ZamuVault updated?' },
     answer: {
-      sw: (ctx) => `ZamuVault inakagua **Microsoft Store** yenyewe inapofunguliwa na kila **saa 6**. Toleo jipya likitoka:\n\n1. Kitufe cha **Sasisha** chenye alama ya wingu kinaonekana juu kulia.\n2. Bonyeza, kisha **Sasisha sasa**.\n3. Store inapakua na Windows inasakinisha. Maendeleo yanaonekana kwa asilimia.\n4. ZamuVault **inajifungua upya yenyewe**, na dirisha la "Karibu" linaonyesha toleo jipya.\n\nMipangilio, historia na zamu inayoendelea **havipotei**. Sasisho linatoka Microsoft Store pekee na limesainiwa na Microsoft.\n\n${ctx.updateAvailable ? 'Kwa sasa **sasisho jipya liko tayari** kwa ajili yako.' : `Uko kwenye **ZamuVault ${ctx.version}**.`}`,
-      en: (ctx) => `ZamuVault checks the **Microsoft Store** by itself when it opens and every **6 hours**. When a new version is out:\n\n1. An **Update** button with a cloud icon appears at the top right.\n2. Press it, then **Update now**.\n3. The Store downloads and Windows installs it. Progress shows as a percentage.\n4. ZamuVault **reopens by itself**, and the "Welcome" window shows the new version.\n\nSettings, history and a running shift are **kept**. Updates come only from the Microsoft Store and are signed by Microsoft.\n\n${ctx.updateAvailable ? 'Right now **a new update is ready** for you.' : `You are on **ZamuVault ${ctx.version}**.`}`,
+      sw: (ctx) => `ZamuVault inakagua **Microsoft Store** yenyewe inapofunguliwa na angalau kila **saa moja**. Toleo jipya likitoka:\n\n1. Kitufe chenye alama ya **wingu** kinajitokeza chenyewe juu kulia.\n2. Kibofye mara moja. Kinageuka duara na **kinajijaza** kadri sasisho linavyopakuliwa na kusakinishwa.\n3. Duara likijaa, ZamuVault **inajifungua upya yenyewe**, na dirisha la "Karibu" linaonyesha toleo jipya.\n\nMipangilio, historia na zamu inayoendelea **havipotei**. Sasisho linatoka Microsoft Store pekee na limesainiwa na Microsoft.\n\n${ctx.updateAvailable ? 'Kwa sasa **sasisho jipya liko tayari** kwa ajili yako.' : `Uko kwenye **ZamuVault ${ctx.version}**.`}`,
+      en: (ctx) => `ZamuVault checks the **Microsoft Store** by itself when it opens and at least **once an hour**. When a new version is out:\n\n1. A **cloud** button appears by itself at the top right.\n2. Press it once. It turns into a disc that **fills up** while the update downloads and installs.\n3. When it is full, ZamuVault **reopens by itself**, and the "Welcome" window shows the new version.\n\nSettings, history and a running shift are **kept**. Updates come only from the Microsoft Store and are signed by Microsoft.\n\n${ctx.updateAvailable ? 'Right now **a new update is ready** for you.' : `You are on **ZamuVault ${ctx.version}**.`}`,
     },
     action: { kind: 'updates', label: { sw: 'Angalia sasisho', en: 'Check for updates' } },
     related: ['version', 'whats-new', 'privacy'],
@@ -432,8 +457,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['toleo gani', 'version gani', 'toleo la sasa', 'toleo lililopo', 'which version', 'what version', 'current version', 'version number', 'namba ya toleo', ['toleo', 1.5], ['version', 1.5]],
     question: { sw: 'Nina toleo gani la ZamuVault?', en: 'Which version of ZamuVault do I have?' },
     answer: {
-      sw: (ctx) => `Kompyuta hii ina **ZamuVault ${ctx.version}**. ${ctx.updateAvailable ? 'Kuna **sasisho jipya** linalokusubiri: bonyeza **Sasisha** juu kulia.' : 'Unaweza kuangalia sasisho kwenye **Mipangilio → Sasisho la programu**.'}`,
-      en: (ctx) => `This computer has **ZamuVault ${ctx.version}**. ${ctx.updateAvailable ? 'A **new update** is waiting: press **Update** at the top right.' : 'You can check for updates in **Settings → App updates**.'}`,
+      sw: (ctx) => `Kompyuta hii ina **ZamuVault ${ctx.version}**. ${ctx.updateAvailable ? 'Kuna **sasisho jipya** linalokusubiri: bofya alama ya **wingu** juu kulia.' : 'Unaweza kuangalia sasisho kwenye **Mipangilio → Sasisho la programu**.'}`,
+      en: (ctx) => `This computer has **ZamuVault ${ctx.version}**. ${ctx.updateAvailable ? 'A **new update** is waiting: press the **cloud** at the top right.' : 'You can check for updates in **Settings → App updates**.'}`,
     },
     action: { kind: 'updates', label: { sw: 'Angalia sasisho', en: 'Check for updates' } },
     related: ['updates', 'whats-new'],
@@ -444,8 +469,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['kipya', 'mapya', 'nini kipya', 'whats new', 'what is new', 'what changed', 'mabadiliko', 'changes', 'release notes', 'vipengele vipya', 'new features'],
     question: { sw: 'Kuna nini kipya katika toleo hili?', en: 'What is new in this version?' },
     answer: {
-      sw: 'Baada ya kila sasisho, dirisha la **"Karibu ZamuVault"** linaonyesha mapya mara moja. Unaweza kuliona tena wakati wowote kwenye **Mipangilio → Sasisho la programu → Kipya katika toleo hili**.\n\nKwa ufupi, matoleo ya karibuni yameleta: sasisho ndani ya app kwa mbofyo mmoja, mwongozo wa kuanza, PIN imara zaidi, aikoni ya Desktop, nembo ya sikukuu, na mimi, Msaidizi wa ZamuVault.',
-      en: 'After every update, the **"Welcome to ZamuVault"** window shows what is new once. You can see it again at any time in **Settings → App updates → What\'s new in this version**.\n\nIn short, recent versions brought: one-click in-app updates, a setup guide, a stronger PIN, a Desktop icon, a holiday logo, and me, the ZamuVault Assistant.',
+      sw: 'Baada ya kila sasisho, dirisha dogo linaonyesha mapya mara moja. Unaweza kuliona tena wakati wowote kwenye **Mipangilio → Sasisho la programu → Kipya katika toleo hili**.\n\nKwa ufupi, matoleo ya karibuni yameleta: sasisho ndani ya app kwa mbofyo mmoja, mwongozo wa kuanza, PIN imara zaidi, aikoni ya Desktop, nembo ya sikukuu, na mimi, Msaidizi wa ZamuVault.',
+      en: 'After every update, a small window shows what is new once. You can see it again at any time in **Settings → App updates → What\'s new in this version**.\n\nIn short, recent versions brought: one-click in-app updates, a setup guide, a stronger PIN, a Desktop icon, a holiday logo, and me, the ZamuVault Assistant.',
     },
     action: { kind: 'section', section: 'settings', anchor: 'settings-updates', label: { sw: 'Fungua Sasisho la programu', en: 'Open App updates' } },
     related: ['updates', 'version'],
@@ -504,8 +529,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['arifa', 'notification', 'notifications', 'alerts', 'alert', 'kengele', 'bell', 'toast', 'arifa nyingi', 'too many alerts', 'soma zote'],
     question: { sw: 'Arifa za ZamuVault zinafanyaje kazi?', en: 'How do ZamuVault notifications work?' },
     answer: {
-      sw: 'Wakati wa zamu, ZamuVault inakuarifu kuhusu **faili mpya**, **visakinishi**, **programu mpya** na **akaunti zinazoingia kwenye kivinjari**.\n\n- Arifa za Windows zinaonekana pembeni ya skrini, na matukio yanayokaribiana yanaunganishwa pamoja\n- **Kengele** juu kulia inaonyesha arifa zote za zamu; bonyeza **Soma zote** kuziweka kama zimesomwa\n- Bonyeza arifa ili kwenda moja kwa moja kwenye kitu husika\n\nKama jina fulani linakuletea arifa mara kwa mara, liweke kwenye **orodha ya vinavyoaminika**.',
-      en: 'During a shift, ZamuVault tells you about **new files**, **installers**, **new apps** and **accounts signing in to a browser**.\n\n- Windows notifications appear at the side of the screen, and events close together are grouped\n- The **bell** at the top right lists all alerts of the shift; press **Mark all as read**\n- Click an alert to go straight to the item\n\nIf a name keeps raising alerts, put it on the **trusted list**.',
+      sw: 'Wakati wa zamu, ZamuVault inakuarifu kuhusu **faili mpya**, **visakinishi**, **programu zinazosakinishwa au kuondolewa**, **mipangilio ya Windows iliyobadilika** na **akaunti zinazoingia kwenye kivinjari**.\n\n- Arifa za Windows zinaonekana pembeni ya skrini, na matukio yanayokaribiana yanaunganishwa pamoja\n- **Kengele** juu kulia inaonyesha arifa zote za zamu; bonyeza **Soma zote** kuziweka kama zimesomwa\n- Bonyeza arifa ili kwenda moja kwa moja kwenye kitu husika\n\nKama jina fulani linakuletea arifa mara kwa mara, liweke kwenye **orodha ya vinavyoaminika**.',
+      en: 'During a shift, ZamuVault tells you about **new files**, **installers**, **apps installed or uninstalled**, **changed Windows settings** and **accounts signing in to a browser**.\n\n- Windows notifications appear at the side of the screen, and events close together are grouped\n- The **bell** at the top right lists all alerts of the shift; press **Mark all as read**\n- Click an alert to go straight to the item\n\nIf a name keeps raising alerts, put it on the **trusted list**.',
     },
     related: ['trusted', 'files-review', 'browsers'],
   },
@@ -517,15 +542,15 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['faragha', 'privacy', 'data yangu', 'my data', 'mtandaoni', 'inatuma', 'send data', 'sends data', 'upload', 'cloud', 'server', 'salama', 'safe', 'secure', 'usalama wa data', 'nenosiri', 'manenosiri', 'password', 'passwords', 'cookies', 'inasoma', 'does it read', 'spy', 'inapeleleza', 'siri'],
     question: { sw: 'Data yangu iko salama? ZamuVault inasoma nini?', en: 'Is my data safe? What does ZamuVault read?' },
     answer: {
-      sw: '**Data yote ya ZamuVault inabaki kwenye kompyuta hii.** Haitumwi mtandaoni, haipelekwi kwa mtu yeyote, na hakuna akaunti ya kuingia.\n\nZamuVault inaona tu:\n\n- **Jina, ukubwa na mahali** pa faili mpya (si ndani ya faili)\n- Programu zilizosakinishwa kwenye Windows\n- Kama Chrome au Edge iko wazi, na majina ya wasifu\n\nHaisomi **manenosiri, cookies, tokeni wala historia** ya kuvinjari. Hata mimi, Msaidizi, ninajibu ndani ya kompyuta hii bila kutuma maswali yako popote. Intaneti inatumika tu na Microsoft Store kwa ajili ya sasisho.',
-      en: '**All ZamuVault data stays on this computer.** It is not sent online, not shared with anyone, and there is no account to sign in to.\n\nZamuVault only sees:\n\n- The **name, size and location** of new files (not their contents)\n- Apps installed on Windows\n- Whether Chrome or Edge is open, and profile names\n\nIt never reads **passwords, cookies, tokens or browsing history**. Even I, the Assistant, answer inside this computer without sending your questions anywhere. The internet is used only by the Microsoft Store for updates.',
+      sw: '**Data yote ya ZamuVault inabaki kwenye kompyuta hii.** Haitumwi mtandaoni, haipelekwi kwa mtu yeyote, na hakuna akaunti ya kuingia.\n\nZamuVault inaona tu:\n\n- **Jina, ukubwa na mahali** pa faili mpya (si ndani ya faili)\n- Programu zilizosakinishwa kwenye Windows\n- Hali ya mipangilio ya usalama ya Windows (firewall, kinga ya virusi, programu zinazojiwasha na mingine)\n- Kama Chrome au Edge iko wazi, na majina ya wasifu na akaunti zake\n\nHaisomi **manenosiri, cookies, tokeni wala historia** ya kuvinjari. Hata mimi, Msaidizi, ninajibu ndani ya kompyuta hii bila kutuma maswali yako popote, na mazungumzo yetu yanafutika zamu ikianza au ikiisha. Intaneti inatumika tu na Microsoft Store kwa ajili ya sasisho.',
+      en: '**All ZamuVault data stays on this computer.** It is not sent online, not shared with anyone, and there is no account to sign in to.\n\nZamuVault only sees:\n\n- The **name, size and location** of new files (not their contents)\n- Apps installed on Windows\n- The state of the Windows safety settings (firewall, virus protection, startup programs and others)\n- Whether Chrome or Edge is open, and the names of profiles and their accounts\n\nIt never reads **passwords, cookies, tokens or browsing history**. Even I, the Assistant, answer inside this computer without sending your questions anywhere, and our chat is erased when a shift starts or ends. The internet is used only by the Microsoft Store for updates.',
     },
     related: ['browsers', 'offline', 'backup'],
   },
   {
     id: 'offline',
     topic: 'privacy',
-    keywords: ['bila intaneti', 'bila mtandao', 'offline', 'no internet', 'without internet', 'intaneti', 'internet', 'mtandao', 'data bundle', 'bando'],
+    keywords: [['bila wifi', 2.5], ['without wifi', 2.5], 'bila intaneti', 'bila mtandao', 'offline', 'no internet', 'without internet', 'intaneti', 'internet', 'mtandao', 'data bundle', 'bando'],
     question: { sw: 'ZamuVault inahitaji intaneti?', en: 'Does ZamuVault need the internet?' },
     answer: {
       sw: '**Hapana.** Kila kitu kinafanya kazi bila intaneti: zamu, ukaguzi wa faili, programu, vivinjari, kujifunga, ripoti, na mimi Msaidizi.\n\nIntaneti inahitajika tu kwa **sasisho** kupitia Microsoft Store. Bila intaneti, ZamuVault inaendelea kufanya kazi kawaida na itakagua sasisho ikiunganishwa tena.',
@@ -539,8 +564,8 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
     keywords: ['nakala rudufu', 'backup', 'back up', 'hifadhi mipangilio', 'rejesha mipangilio', 'restore settings', 'export settings', 'import settings', 'kompyuta nyingine', 'another computer', 'new computer', 'kuhamisha mipangilio', 'move settings', 'json'],
     question: { sw: 'Ninahifadhi na kurejeshaje mipangilio?', en: 'How do I back up and restore settings?' },
     answer: {
-      sw: 'Fungua **Mipangilio → Nakala rudufu ya mipangilio**:\n\n- **Hifadhi mipangilio**: inaandika faili moja (JSON) lenye folda, orodha ya vinavyoaminika, historia ya zamu, kujifunga na kuanza na Windows\n- **Rejesha mipangilio**: chagua faili ulilohifadhi; mipangilio ya sasa inabadilishwa nalo. Zamu inayoendelea haiguswi\n\nNakala **haina PIN ya mmiliki**, kwa usalama. Inafaa pia kuhamisha mipangilio kwenda kompyuta nyingine. Kurejesha kunahitaji PIN kama imewekwa.',
-      en: 'Open **Settings → Settings backup**:\n\n- **Save settings**: writes one file (JSON) with folders, the trusted list, shift history, auto-lock and start with Windows\n- **Restore settings**: pick a file you saved; the current settings are replaced by it. A running shift is not touched\n\nFor safety the backup **never contains the owner PIN**. It is also how you move settings to another computer. Restoring needs the PIN if one is set.',
+      sw: 'Fungua **Mipangilio → Nakala rudufu ya mipangilio**:\n\n- **Hifadhi mipangilio**: inaandika faili moja (JSON) lenye folda, orodha ya vinavyoaminika, historia ya zamu, kujifunga na kuanza na Windows\n- **Rejesha mipangilio**: chagua faili ulilohifadhi; mipangilio ya sasa inabadilishwa nalo. Zamu inayoendelea haiguswi\n\nNakala **haina PIN ya mmiliki**, kwa usalama. Inafaa pia kuhamisha mipangilio kwenda kompyuta nyingine. Kuhifadhi na kurejesha kunahitaji PIN kama imewekwa.',
+      en: 'Open **Settings → Settings backup**:\n\n- **Save settings**: writes one file (JSON) with folders, the trusted list, shift history, auto-lock and start with Windows\n- **Restore settings**: pick a file you saved; the current settings are replaced by it. A running shift is not touched\n\nFor safety the backup **never contains the owner PIN**. It is also how you move settings to another computer. Saving and restoring need the PIN if one is set.',
     },
     action: { kind: 'section', section: 'settings', anchor: 'settings-backup', label: { sw: 'Fungua Nakala rudufu', en: 'Open Backup' } },
     related: ['reports', 'pin-forgot', 'privacy'],
@@ -607,9 +632,13 @@ export const KNOWLEDGE: KnowledgeEntry[] = [
   },
 ];
 
+/** Everything the Assistant knows: help for each page, and the idea behind ZamuVault. */
+export const KNOWLEDGE: KnowledgeEntry[] = [...PAGES, ...GUIDE];
+
 /** Starter questions shown when the chat opens, grouped by subject. */
 export const STARTERS: Array<{ topic: AssistantTopic; ids: string[] }> = [
-  { topic: 'shift', ids: ['shift-status', 'shift-start', 'shift-end'] },
+  { topic: 'shift', ids: ['next-step', 'shift-start', 'shift-end'] },
+  { topic: 'general', ids: ['how-it-works', 'benefits'] },
   { topic: 'files', ids: ['files-review', 'folders'] },
   { topic: 'pin', ids: ['pin', 'lock-auto'] },
   { topic: 'privacy', ids: ['privacy', 'updates'] },

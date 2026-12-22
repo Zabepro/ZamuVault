@@ -2,12 +2,17 @@ import {
   Check,
   ChevronDown,
   CircleCheck,
+  Clock,
+  Folder,
+  FolderPlus,
   FolderSearch,
   FolderX,
   Inbox,
+  Layers,
   PlayCircle,
   RefreshCw,
   Search,
+  Settings2,
   ShieldCheck,
   Trash2,
   X,
@@ -15,22 +20,25 @@ import {
 import { Fragment, useMemo, useState } from 'react';
 import { formatBytes, formatRelativeTime } from '../shared/format';
 import type { Dictionary } from '../shared/i18n';
-import type { DetectedFile, FileReviewStatus, Language, WatchedFolder } from '../shared/types';
-import { EmptyState, FileTypeIcon } from './ui';
+import type { ClosedPeriod, DetectedFile, FileReviewStatus, Language, WatchedFolder } from '../shared/types';
+import { EmptyState, FOLDER_ICONS, FileTypeIcon, fill } from './ui';
 
 interface FileReviewTableProps {
   dict: Dictionary;
   lang: Language;
   files: DetectedFile[];
+  closedPeriods: ClosedPeriod[];
   reviewTarget?: string;
   shiftActive: boolean;
   watchedFolders: WatchedFolder[];
   onEnableDownloads?: () => void;
+  onWatchFolders: (ids: string[]) => void;
   onKeep: (id: string) => void;
   onKeepBatch: (ids: string[]) => void;
   onTrustFile: (file: DetectedFile) => void;
   onRequestDelete: (files: DetectedFile[]) => void;
   onScanNow: () => void;
+  onManageFolders: () => void;
   busy: boolean;
 }
 
@@ -40,27 +48,32 @@ export function FileReviewTable({
   dict,
   lang,
   files,
+  closedPeriods,
   reviewTarget,
   shiftActive,
   watchedFolders,
   onEnableDownloads,
+  onWatchFolders,
   onKeep,
   onKeepBatch,
   onTrustFile,
   onRequestDelete,
   onScanNow,
+  onManageFolders,
   busy,
 }: FileReviewTableProps) {
   const [filter, setFilter] = useState<Filter>(() =>
     reviewTarget || !files.some((file) => file.status === 'pending') ? 'all' : 'pending'
   );
   const [query, setQuery] = useState('');
+  const [folder, setFolder] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [expandedId, setExpandedId] = useState<string | undefined>(reviewTarget);
 
   const t = dict.files;
   const locale = lang === 'sw' ? 'sw-TZ' : 'en-US';
   const exactTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const unwatched = watchedFolders.filter((folder) => folder.systemFolder && !folder.enabled && folder.exists);
   const watching = watchedFolders.filter((folder) => folder.enabled && folder.exists);
 
   const counts = useMemo(() => {
@@ -69,13 +82,21 @@ export function FileReviewTable({
     return result;
   }, [files]);
 
+  const pendingFrom = (origin: DetectedFile['savedOutside']) =>
+    files.filter((file) => file.savedOutside === origin && file.status === 'pending').length;
+  const closedCount = pendingFrom('closed');
+  const betweenCount = pendingFrom('between');
+  const lastClosed = closedPeriods[closedPeriods.length - 1];
+  const shortTime = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
   const filteredFiles = useMemo(() => {
     const q = query.trim().toLowerCase();
     return files.filter((file) => {
       if (filter !== 'all' && file.status !== filter) return false;
+      if (folder && file.folderLabel !== folder) return false;
       return !q || file.name.toLowerCase().includes(q) || file.path.toLowerCase().includes(q);
     });
-  }, [files, filter, query]);
+  }, [files, filter, folder, query]);
 
   const selectableFiles = filteredFiles.filter((file) => file.status !== 'deleted');
   const selectedFiles = selectableFiles.filter((file) => selectedIds.has(file.id));
@@ -128,7 +149,7 @@ export function FileReviewTable({
       }
       return <EmptyState icon={Inbox} title={t.emptyTitle} description={t.emptyDesc} />;
     }
-    if (filter === 'pending' && !query) {
+    if (filter === 'pending' && !query && !folder) {
       return <EmptyState icon={CircleCheck} tone="ok" title={dict.ui.allReviewedTitle} description={t.emptyDesc} />;
     }
     return <EmptyState icon={Search} title={t.emptyFilteredDesc} />;
@@ -182,25 +203,69 @@ export function FileReviewTable({
         </div>
       </div>
 
-      {/* Watched folders */}
-      <div className="flex flex-wrap items-center gap-2 border-y border-line bg-surface-2 px-4 py-2.5 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-ink-2">
-          <FolderSearch size={14} aria-hidden="true" />
-          {dict.ui.watching}:
-        </span>
-        {watching.length > 0 ? (
-          watching.map((folder) => (
-            <span key={folder.id} className="zv-badge bg-surface" title={folder.path}>{folder.label}</span>
-          ))
-        ) : (
-          <span className="text-warn">{dict.overview.chipNoFolders}</span>
-        )}
-        {onEnableDownloads && watching.length > 0 && (
-          <button type="button" disabled={busy} onClick={onEnableDownloads} className="zv-btn-ghost zv-sm ml-auto">
-            {t.enableDownloads}
+      {/* Watched folders: each one filters the list */}
+      <div className="space-y-2.5 border-y border-line bg-surface-2 px-4 py-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="mr-auto text-[13px] font-semibold text-ink-2">{t.watchingTitle}</h2>
+          {unwatched.length > 0 && watching.length > 0 && (
+            <button type="button" disabled={busy} onClick={() => onWatchFolders(unwatched.map((item) => item.id))} className="zv-btn zv-sm">
+              <FolderPlus size={14} aria-hidden="true" />
+              {fill(t.watchAlso, { names: new Intl.ListFormat(lang, { type: 'conjunction' }).format(unwatched.map((item) => item.label)) })}
+            </button>
+          )}
+          <button type="button" onClick={onManageFolders} className="zv-btn-ghost zv-sm">
+            <Settings2 size={14} aria-hidden="true" />
+            {t.manageFolders}
           </button>
+        </div>
+        {watching.length > 0 ? (
+          <div className="zv-folders" role="group" aria-label={t.watchingTitle}>
+            {[null, ...watching].map((item) => {
+              const label = item?.label ?? null;
+              const inFolder = files.filter((file) => label === null || file.folderLabel === label);
+              const waiting = inFolder.filter((file) => file.status === 'pending').length;
+              const Icon = item ? FOLDER_ICONS[item.id] ?? Folder : Layers;
+              return (
+                <button
+                  key={item?.id ?? 'all'}
+                  type="button"
+                  className="zv-folder"
+                  aria-pressed={folder === label}
+                  title={item?.path}
+                  onClick={() => {
+                    setFolder(label);
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{label ?? t.allFolders}</span>
+                  <span className="zv-badge tabular-nums" data-tone={waiting > 0 ? 'warn' : undefined}>{waiting > 0 ? waiting : inFolder.length}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-warn">{dict.overview.chipNoFolders}</p>
         )}
       </div>
+
+      {closedCount > 0 && lastClosed && (
+        <p className="flex items-start gap-2.5 border-b border-line bg-warn-soft px-4 py-2.5 text-sm text-ink-2" role="status">
+          <Clock size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn" />
+          {fill(t.whileClosedNote, {
+            from: shortTime.format(new Date(lastClosed.from)),
+            to: shortTime.format(new Date(lastClosed.to)),
+            n: closedCount,
+          })}
+        </p>
+      )}
+
+      {betweenCount > 0 && (
+        <p className="flex items-start gap-2.5 border-b border-line bg-warn-soft px-4 py-2.5 text-sm text-ink-2" role="status">
+          <Clock size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn" />
+          {fill(t.betweenNote, { n: betweenCount })}
+        </p>
+      )}
 
       {/* Selection bar */}
       {selectedFiles.length > 0 && (
@@ -291,7 +356,12 @@ export function FileReviewTable({
                           <FileTypeIcon name={file.name} path={file.path} size={30} />
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-ink" title={file.name}>{file.name}</p>
-                            <p className="truncate text-xs text-ink-3" title={file.path}>{file.folderLabel}</p>
+                            <p className="flex items-center gap-2 text-xs text-ink-3" title={file.path}>
+                              <span className="truncate">{file.folderLabel}</span>
+                              {file.savedOutside && (
+                                <span className="zv-badge shrink-0" data-tone="warn"><Clock size={11} aria-hidden="true" />{file.savedOutside === 'closed' ? t.whileClosedBadge : t.betweenBadge}</span>
+                              )}
+                            </p>
                           </div>
                         </div>
                       </td>

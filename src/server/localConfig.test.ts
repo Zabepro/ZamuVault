@@ -19,7 +19,7 @@ test('settings and the running shift are read also when saved with a byte order 
     const shift: StoredShift = {
       version: 1, shiftId: 'shift-1', operatorLabel: 'Kituo 1', startedAt: new Date().toISOString(), lockCount: 2,
       files: [], apps: [], notifications: [], notifiedKeys: ['file:shift-1:a'], folderNotices: [],
-      baselineAppKeys: ['registry:HKCU\\x'], baselineBrowserIds: null, clearedBrowserSessionIds: [],
+      baselineAppKeys: ['registry:HKCU\\x'], baselineBrowserIds: null, baselineApps: null, baselineSettings: null, settingChanges: [], clearedBrowserSessionIds: [], openedBrowserSessionIds: [], lastAliveAt: null, closedPeriods: [],
     };
     await fs.writeFile(shiftFile, '﻿' + JSON.stringify(shift));
     assert.deepEqual(readActiveShift(shiftFile), shift);

@@ -84,7 +84,7 @@ test('owner PIN protects ending a shift and turning monitoring off; settings bac
     startupEnabled: () => false,
     onWarning: () => {},
     notify: () => {},
-    readInstalledApps: async () => [],
+    readSystemSettings: async () => null, readInstalledApps: async () => [],
     readBrowserActivity: async enabled => ({
       autoDetectEnabled: enabled,
       lastCheckedAt: enabled ? new Date().toISOString() : null,
@@ -103,7 +103,8 @@ test('owner PIN protects ending a shift and turning monitoring off; settings bac
     const initial = await (await call('/api/state')).json();
     assert.equal(initial.ownerSecurity.pinEnabled, false);
 
-    assert.equal((await call('/api/shift/start', { body: {} })).status, 200);
+    const initialShift = await (await call('/api/shift/start', { body: {} })).json();
+    assert.equal(initialShift.active, true);
     const badFormat = await call('/api/security/pin', { body: { newPin: '12' } });
     assert.equal(badFormat.status, 400);
     assert.equal((await badFormat.json()).code, 'pinFormat');
@@ -133,6 +134,19 @@ test('owner PIN protects ending a shift and turning monitoring off; settings bac
     // Turning protection back on is always allowed.
     assert.equal((await call('/api/protection', { body: { enabled: true } })).status, 200);
 
+    // A shorter auto-lock time is safer, so it is free; a longer one needs the PIN.
+    const minutes = async (body: object) => {
+      const response = await call('/api/protection', { body });
+      const reply = await response.json();
+      return [response.status, reply.code ?? reply.protection.idleTimeoutMinutes];
+    };
+    assert.deepEqual(await minutes({ idleTimeoutMinutes: 2 }), [200, 2]);
+    assert.deepEqual(await minutes({ idleTimeoutMinutes: 2 }), [200, 2]);
+    assert.deepEqual(await minutes({ idleTimeoutMinutes: 30 }), [403, 'pinRequired']);
+    assert.deepEqual(await minutes({ enabled: true, idleTimeoutMinutes: 30 }), [403, 'pinRequired']);
+    assert.deepEqual(await minutes({ idleTimeoutMinutes: 5, pin: '0000' }), [403, 'pinInvalid']);
+    assert.deepEqual(await minutes({ idleTimeoutMinutes: 5, pin: '2468' }), [200, 5]);
+
     const disableBrowsers = await call('/api/browsers/toggle', { body: { enabled: false } });
     assert.equal(disableBrowsers.status, 403);
     assert.equal((await call('/api/browsers/toggle', { body: { enabled: false, pin: '2468' } })).status, 200);
@@ -146,7 +160,9 @@ test('owner PIN protects ending a shift and turning monitoring off; settings bac
     assert.equal((await call('/api/folders/win-downloads/toggle', { body: { enabled: true } })).status, 200);
 
     await call('/api/trusted', { body: { kind: 'file', value: 'handover.txt', label: 'handover.txt' } });
-    const exported = await (await call('/api/settings/export')).json();
+    // The backup holds the shift history, so it needs the PIN too.
+    assert.equal((await call('/api/settings/export', { body: {} })).status, 403);
+    const exported = await (await call('/api/settings/export', { body: { pin: '2468' } })).json();
     assert.equal(exported.app, 'ZamuVault');
     assert.equal(exported.kind, 'settings-backup');
     assert.equal(exported.settings.trustedItems[0].value, 'handover.txt');
@@ -172,7 +188,38 @@ test('owner PIN protects ending a shift and turning monitoring off; settings bac
     assert.equal(ended.status, 200);
     const endedState = await ended.json();
     assert.equal(endedState.active, false);
-    assert.equal(endedState.shiftHistory.length, 1);
+    // The next person sees that a shift ended, but nothing about it.
+    const { shiftId } = initialShift;
+    assert.deepEqual([endedState.shiftHistory, endedState.historyLocked, endedState.completedShifts], [[], true, 1]);
+    assert.equal((await call(`/api/activity/${shiftId}`)).status, 403);
+    assert.equal((await call('/api/history/open', { body: {} })).status, 403);
+    assert.equal((await call('/api/history/open', { body: { pin: '0000' } })).status, 403);
+    assert.equal((await (await call('/api/state')).json()).historyLocked, true);
+
+    // The owner opens it: the entry leads to its own record.
+    const open = async () => (await call('/api/history/open', { body: { pin: '2468' } })).json();
+    const opened = await open();
+    assert.deepEqual([opened.shiftHistory.length, opened.historyLocked, opened.shiftHistory[0].shiftId], [1, false, shiftId]);
+    const record = await (await call(`/api/activity/${opened.shiftHistory[0].shiftId}`)).json();
+    assert.equal(record.at(-1).kind, 'shiftStarted');
+
+    // It closes by hand, when a shift starts or ends, and after five minutes.
+    assert.deepEqual((await (await call('/api/history/lock', { body: {} })).json()).shiftHistory, []);
+    await open();
+    const next = await (await call('/api/shift/start', { body: {} })).json();
+    assert.equal(next.historyLocked, true);
+    assert.equal((await call(`/api/activity/${next.shiftId}`)).status, 200);
+    assert.equal((await call(`/api/activity/${shiftId}`)).status, 403);
+    await open();
+    assert.equal((await (await call('/api/shift/end', { body: { pin: '2468' } })).json()).historyLocked, true);
+    await open();
+    const clock = Date.now;
+    Date.now = () => clock() + 5 * 60_000 + 1000;
+    try {
+      assert.equal((await (await call('/api/state')).json()).historyLocked, true);
+    } finally {
+      Date.now = clock;
+    }
 
     const clearHistoryWithoutPin = await call('/api/history/clear', { body: {} });
     assert.equal(clearHistoryWithoutPin.status, 403);
@@ -226,6 +273,37 @@ test('owner PIN protects ending a shift and turning monitoring off; settings bac
     const changeWhileLocked = await call('/api/security/pin', { body: { newPin: '2222', currentPin: '1111' } });
     assert.equal(changeWhileLocked.status, 400);
     assert.equal((await changeWhileLocked.json()).code, 'pinLocked');
+  } finally {
+    local.close();
+    await fs.rm(directory, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('stopping ZamuVault from opening with Windows needs the owner PIN, also outside a shift', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'zamuvault-startup-pin-'));
+  const token = 'startup-pin-token';
+  let startup = false;
+  const local = await startServer({
+    token, rendererDirectory: directory, configFile: path.join(directory, 'config.json'), launchedInTray: false, knownFolders: [],
+    idleSeconds: () => 0, trashItem: async () => {}, openInstalledApps: async () => {},
+    applyStartup: enabled => { startup = enabled; }, startupEnabled: () => startup, onWarning: () => {}, notify: () => {},
+    readSystemSettings: async () => null, readInstalledApps: async () => [],
+  });
+  const post = async (endpoint: string, body: object) => {
+    const response = await fetch(local.url + endpoint, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ZamuDesk-Access': token }, body: JSON.stringify(body),
+    });
+    return [response.status, startup, (await response.json()).code];
+  };
+  try {
+    assert.deepEqual(await post('/api/background', { runAtStartup: true }), [200, true, undefined]);
+    assert.deepEqual(await post('/api/background', { runAtStartup: false }), [200, false, undefined]);
+    await post('/api/security/pin', { newPin: '4821' });
+    // Switching it on makes the computer safer, so it stays free.
+    assert.deepEqual(await post('/api/background', { runAtStartup: true }), [200, true, undefined]);
+    assert.deepEqual(await post('/api/background', { runAtStartup: false }), [403, true, 'pinRequired']);
+    assert.deepEqual(await post('/api/background', { runAtStartup: false, pin: '1111' }), [403, true, 'pinInvalid']);
+    assert.deepEqual(await post('/api/background', { runAtStartup: false, pin: '4821' }), [200, false, undefined]);
   } finally {
     local.close();
     await fs.rm(directory, { recursive: true, force: true }).catch(() => {});

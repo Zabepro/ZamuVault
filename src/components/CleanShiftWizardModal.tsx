@@ -1,7 +1,8 @@
-import { AppWindow, ClipboardCheck, FolderSearch, Globe, Lock, X } from 'lucide-react';
+import { AppWindow, ClipboardCheck, FolderSearch, Globe, Lock, ShieldCheck, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { settingChange } from '../shared/activity';
 import type { Dictionary } from '../shared/i18n';
-import type { BrowserAccountSummary, DetectedApp, DetectedFile } from '../shared/types';
+import type { BrowserAccountSummary, DetectedApp, DetectedFile, SystemSetting } from '../shared/types';
 import { Switch } from './ui';
 
 interface CleanShiftWizardModalProps {
@@ -10,6 +11,7 @@ interface CleanShiftWizardModalProps {
   open: boolean;
   pendingFiles: DetectedFile[];
   pendingApps: DetectedApp[];
+  changedSettings: SystemSetting[];
   detectedBrowsers: BrowserAccountSummary[];
   onClose: () => void;
   onExecuteClean: (payload: {
@@ -17,6 +19,7 @@ interface CleanShiftWizardModalProps {
     deleteFileIds: string[];
     confirmDelete: boolean;
     trustAppIds: string[];
+    reviewSettings: boolean;
     clearBrowsers: boolean;
     closeBrowsers: boolean;
     permanent: boolean;
@@ -56,6 +59,7 @@ export function CleanShiftWizardModal({
   open,
   pendingFiles,
   pendingApps,
+  changedSettings,
   detectedBrowsers,
   onClose,
   onExecuteClean,
@@ -66,6 +70,7 @@ export function CleanShiftWizardModal({
   const fileSelection = JSON.stringify(pendingFiles.map((file) => file.id));
   const confirmDeleteChecked = confirmedFiles === fileSelection;
   const [trustApps, setTrustApps] = useState(false);
+  const [settingsSeen, setSettingsSeen] = useState(false);
   const [clearBrowsers, setClearBrowsers] = useState(true);
   const [closeBrowsers, setCloseBrowsers] = useState(false);
   const [lockAfterClean, setLockAfterClean] = useState(false);
@@ -82,6 +87,7 @@ export function CleanShiftWizardModal({
       deleteFileIds: fileChoice === 'delete' ? pendingFiles.map((file) => file.id) : [],
       confirmDelete: fileChoice === 'delete' && confirmDeleteChecked,
       trustAppIds: trustApps ? pendingApps.map((app) => app.id) : [],
+      reviewSettings: settingsSeen,
       clearBrowsers,
       closeBrowsers: clearBrowsers && closeBrowsers,
       permanent: false,
@@ -162,6 +168,19 @@ export function CleanShiftWizardModal({
           <Step icon={AppWindow} title={w.stepApps} count={pendingApps.length}>
             <SwitchRow label={w.trustAppsLabel} checked={trustApps} disabled={pendingApps.length === 0} onChange={setTrustApps} />
           </Step>
+
+          {changedSettings.length > 0 && (
+            <Step icon={ShieldCheck} title={dict.system.checkTitle} count={changedSettings.length}>
+              <ul className="mb-2 space-y-1 text-[13px] text-ink-2">
+                {changedSettings.map((setting) => (
+                  <li key={setting.id} className="break-words">
+                    <span className="font-semibold text-ink">{dict.system.names[setting.id]}</span> · {settingChange(setting, dict)}
+                  </li>
+                ))}
+              </ul>
+              <SwitchRow label={dict.system.wizardLabel} checked={settingsSeen} onChange={setSettingsSeen} />
+            </Step>
+          )}
 
           <Step icon={Globe} title={w.stepBrowsers} count={detectedBrowsers.length}>
             <SwitchRow label={dict.ui.wizardClearBrowsers} checked={clearBrowsers} onChange={setClearBrowsers} />

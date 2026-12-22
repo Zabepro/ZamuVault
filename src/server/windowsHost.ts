@@ -6,9 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type {
-  AppInstallType, BrowserAccountSummary, BrowserKind, BrowserMonitorState,
+  AppInstallType, BrowserAccountSummary, BrowserKind, BrowserMonitorState, SettingId, SettingReading,
 } from '../shared/types';
-import { isPathInsideRoots, isForbiddenSensitiveBrowserArtifact, sanitizeBrowserPreferences } from './privacyGuard';
+import { isPathInsideRoots, isForbiddenSensitiveBrowserArtifact, maskIdentity, sanitizeBrowserPreferences } from './privacyGuard';
 
 const exec = promisify(execFile);
 const sys = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
@@ -54,8 +54,14 @@ const localAppDataPaths = [...new Set(
     .filter((base): base is string => !!base)
 )];
 
-async function browserStatus(browser: BrowserKind, running: boolean) {
+async function browserStatus(browser: BrowserKind, windows: string[] | undefined) {
   const info = browserInfo[browser];
+  const running = windows !== undefined;
+  const windowProfiles = (windows ?? []).map(profileOfWindow);
+  const openFolders = new Set(windowProfiles.filter((folder): folder is string => typeof folder === 'string'));
+  const unknownWindow = windowProfiles.includes(undefined);
+  const openProfiles: Array<{ folder: string; name: string }> = [];
+  let knownProfilesCount = 0;
   const profileRoots = await Promise.all(localAppDataPaths.map(async base => {
     const candidate = path.join(base, ...info.folders, 'User Data');
     const resolved = await fs.realpath(candidate).catch(() => null);
@@ -74,6 +80,7 @@ async function browserStatus(browser: BrowserKind, running: boolean) {
     const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
     const profiles = entries.filter(entry => entry.isDirectory() && /^(Default|Profile \d+)$/.test(entry.name));
     for (const profile of profiles) {
+      const open = openFolders.has(profile.name) ? true : unknownWindow ? undefined : false;
       const prefs = path.join(root, profile.name, 'Preferences');
       try {
         const real = await fs.realpath(prefs);
@@ -82,11 +89,14 @@ async function browserStatus(browser: BrowserKind, running: boolean) {
             isForbiddenSensitiveBrowserArtifact(real) || !stat.isFile() || stat.size > 16 * 1024 * 1024) continue;
         const safe = sanitizeBrowserPreferences(JSON.parse(await fs.readFile(real, 'utf8')), browser);
         const now = new Date().toISOString();
+        knownProfilesCount += 1;
+        if (open) openProfiles.push({ folder: profile.name, name: maskIdentity(safe.profileName) });
         for (const account of safe.accounts) {
           sessions.push({
             id: `${browser}:${profile.name}:${account.maskedIdentity}`, browser, browserLabel: info.name,
             profileFolder: profile.name, profileName: account.profileName, maskedIdentity: account.maskedIdentity,
             syncActive: account.syncActive, verificationSource: 'browser-preferences', detectedAt: now, status: 'detected',
+            ...(open === undefined ? {} : { open }),
           });
         }
       } catch {
@@ -95,7 +105,7 @@ async function browserStatus(browser: BrowserKind, running: boolean) {
     }
   }
   return {
-    status: { installed, running, activeProfilesCount: running ? new Set(sessions.map(s => s.profileFolder)).size : 0 },
+    status: { installed, running, activeProfilesCount: openFolders.size, knownProfilesCount, openProfiles },
     sessions,
   };
 }
@@ -110,7 +120,8 @@ async function browserStatus(browser: BrowserKind, running: boolean) {
  * opened from the Start menu) run inside msedge.exe / chrome.exe, and Startup boost or background apps
  * keep the process alive with hidden windows. Each web app window carries its own AppUserModelID
  * ("…_crx_…" for web apps, "Family!App" for Store-installed ones), while a browser window carries the
- * browser's ID ("MSEdge", "Chrome…"). The helper lists visible, uncloaked, unowned Chromium top-level
+ * browser's ID ("MSEdge", "Chrome…"), which also names the profile when it is not the first one
+ * ("Chrome.UserData.Profile2"). The helper lists visible, uncloaked, unowned Chromium top-level
  * windows with a title, and skips web app windows. Window titles are never read out.
  *
  * Installed apps. Desktop programs are read straight from the Uninstall registry keys (milliseconds),
@@ -125,6 +136,7 @@ const HELPER_SOURCE = String.raw`
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
@@ -173,7 +185,7 @@ public static class ZvHelper {
     return appId.IndexOf("_crx_", StringComparison.OrdinalIgnoreCase) >= 0 || appId.IndexOf('!') >= 0;
   }
 
-  // Real browser windows of chrome.exe / msedge.exe in this session, as "name|hwnd".
+  // Real browser windows of chrome.exe / msedge.exe in this session, as "name|hwnd|window ID".
   public static List<string> BrowserWindows(int session) {
     var rows = new List<string>();
     EnumWindows((hwnd, l) => {
@@ -193,8 +205,9 @@ public static class ZvHelper {
         name = process.ProcessName.ToLowerInvariant();
       } catch { return true; }
       if (name != "chrome" && name != "msedge") return true;
-      if (IsWebApp(WindowAppId(hwnd))) return true;
-      rows.Add(name + "|" + hwnd.ToInt64());
+      string appId = WindowAppId(hwnd);
+      if (IsWebApp(appId)) return true;
+      rows.Add(name + "|" + hwnd.ToInt64() + "|" + appId.Replace("|", "").Replace(",", ""));
       return true;
     }, IntPtr.Zero);
     return rows;
@@ -248,15 +261,114 @@ public static class ZvHelper {
     AddUninstallEntries(rows, Registry.LocalMachine, "HKLM", @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall");
     return rows.Append(']').ToString();
   }
+
+  static object Read(RegistryKey hive, string path, string name) {
+    try { using (var key = hive.OpenSubKey(path)) { return key == null ? null : key.GetValue(name); } } catch { return null; }
+  }
+
+  static string Number(RegistryKey hive, string path, string name) {
+    var value = Read(hive, path, name);
+    return value is int ? ((int)value).ToString() : "";
+  }
+
+  static void AddRunEntries(List<string> rows, RegistryKey hive, string path) {
+    try {
+      using (var key = hive.OpenSubKey(path)) {
+        if (key == null) return;
+        foreach (var name in key.GetValueNames()) rows.Add(name + "\t" + key.GetValue(name));
+      }
+    } catch { }
+  }
+
+  static void AddStartupFolder(List<string> rows, Environment.SpecialFolder folder) {
+    try {
+      foreach (var file in Directory.GetFiles(Environment.GetFolderPath(folder)))
+        if (!file.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)) rows.Add(Path.GetFileNameWithoutExtension(file) + "\t" + file);
+    } catch { }
+  }
+
+  static void AddSetting(StringBuilder text, string id, string value, List<string> items) {
+    text.Append(text.Length > 1 ? "," : "").Append(Json(id)).Append(":[").Append(Json(value));
+    foreach (var item in items) text.Append(',').Append(Json(item));
+    text.Append(']');
+  }
+
+  // The settings that keep a shared computer safe. Read only.
+  public static string SafetySettings() {
+    var text = new StringBuilder("{");
+    var none = new List<string>();
+    // Raw values; parseSettings decides. Each row is "office policy|this computer" for one network type.
+    const string policy = @"SOFTWARE\Policies\Microsoft\WindowsFirewall\";
+    var firewall = new List<string>();
+    foreach (var profile in new[] { "DomainProfile", "StandardProfile", "PublicProfile" }) {
+      var rule = Number(Registry.LocalMachine, policy + profile, "EnableFirewall");
+      if (rule == "" && profile == "StandardProfile") rule = Number(Registry.LocalMachine, policy + "PrivateProfile", "EnableFirewall");
+      firewall.Add(rule + "|" + Number(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\" + profile, "EnableFirewall"));
+    }
+    AddSetting(text, "firewall", Number(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Services\mpssvc", "Start"), firewall);
+    // Odd values (1, 5) mean on, even ones (0, 4) off. Without Microsoft Defender there is no value.
+    var tamper = Read(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows Defender\Features", "TamperProtection");
+    AddSetting(text, "tamper", tamper is int ? ((int)tamper % 2 == 1 ? "on" : "off") : "", none);
+    const string system = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
+    AddSetting(text, "uac", Number(Registry.LocalMachine, system, "EnableLUA"),
+      new List<string> { Number(Registry.LocalMachine, system, "ConsentPromptBehaviorAdmin") });
+    var deny = Read(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections");
+    AddSetting(text, "remoteDesktop", deny is int && (int)deny == 0 ? "on" : "off", none);
+
+    var startup = new List<string>();
+    const string run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    AddRunEntries(startup, Registry.CurrentUser, run);
+    AddRunEntries(startup, Registry.LocalMachine, run);
+    AddRunEntries(startup, Registry.LocalMachine, @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run");
+    AddStartupFolder(startup, Environment.SpecialFolder.Startup);
+    AddStartupFolder(startup, Environment.SpecialFolder.CommonStartup);
+    startup.Sort(StringComparer.OrdinalIgnoreCase);
+    AddSetting(text, "startup", "", startup);
+
+    const string internet = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    var proxy = new List<string>();
+    if (IsOne(Read(Registry.CurrentUser, internet, "ProxyEnable"))) proxy.Add(Read(Registry.CurrentUser, internet, "ProxyServer") as string ?? "");
+    var script = Read(Registry.CurrentUser, internet, "AutoConfigURL") as string;
+    if (!String.IsNullOrEmpty(script)) proxy.Add(script);
+    AddSetting(text, "proxy", "", proxy);
+
+    var dns = new List<string>();
+    try {
+      using (var root = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces")) {
+        foreach (var name in root.GetSubKeyNames()) {
+          using (var key = root.OpenSubKey(name)) {
+            var servers = key.GetValue("NameServer") as string;
+            if (String.IsNullOrWhiteSpace(servers)) continue;
+            foreach (var server in servers.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries)) if (!dns.Contains(server)) dns.Add(server);
+          }
+        }
+      }
+    } catch { }
+    dns.Sort(StringComparer.Ordinal);
+    AddSetting(text, "dns", "", dns);
+
+    var hosts = new List<string>();
+    try {
+      foreach (var line in File.ReadAllLines(Path.Combine(Environment.SystemDirectory, @"drivers\etc\hosts"))) {
+        var entry = line.Split('#')[0].Trim();
+        if (entry.Length > 0) hosts.Add(entry);
+      }
+    } catch { }
+    AddSetting(text, "hosts", "", hosts);
+    // Newer Windows 11 builds keep the choice under UserChoiceLatest.
+    const string https = @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\";
+    AddSetting(text, "defaultBrowser", Read(Registry.CurrentUser, https + @"UserChoiceLatest\ProgId", "ProgId") as string
+      ?? Read(Registry.CurrentUser, https + "UserChoice", "ProgId") as string ?? "", none);
+    return text.Append('}').ToString();
+  }
 }
 `;
 
 const HELPER_SCRIPT = String.raw`
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
-$source = @'
-` + HELPER_SOURCE + String.raw`
-'@
+# The C# source arrives as the first line of input: it is too long for a command line.
+$source = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine()))
 # Load the compiled helper kept from an earlier start, or compile it once and keep it.
 $dll = $env:ZV_HELPER_DLL
 $loaded = $false
@@ -273,10 +385,17 @@ if (-not $loaded -and $dll) {
 if (-not $loaded) { Add-Type -TypeDefinition $source }
 
 $session=(Get-Process -Id $PID).SessionId
-function Get-OpenBrowsers { 'open ' + (@([ZvHelper]::BrowserWindows($session) | ForEach-Object { $_.Split('|')[0] } | Sort-Object -Unique) -join ',') }
+function Get-OpenBrowsers { 'open ' + (@([ZvHelper]::BrowserWindows($session) | ForEach-Object { $p = $_.Split('|'); $p[0] + '|' + $p[2] } | Sort-Object -Unique) -join ',') }
 function Get-PackagedApps {
   $rows = @(Get-AppxPackage -PackageTypeFilter Main | Where-Object { -not $_.IsFramework } | ForEach-Object {
     [pscustomobject]@{ Key=$_.PackageFamilyName; Name=$_.Name; Location=$_.InstallLocation; Publisher=$_.Publisher }
+  })
+  ConvertTo-Json -InputObject $rows -Compress
+}
+# Antivirus and other makers' firewalls as Windows Security reports them: "on|name" or "off|name".
+function Get-SecurityProducts([string]$class) {
+  $rows = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName $class -OperationTimeoutSec 8 | ForEach-Object {
+    $(if ((($_.productState -shr 12) -band 0xF) -eq 1) { 'on|' } else { 'off|' }) + $_.displayName
   })
   ConvertTo-Json -InputObject $rows -Compress
 }
@@ -295,6 +414,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       $reply = Get-OpenBrowsers
     }
     elseif ($command -eq 'apps') { $reply = [ZvHelper]::UninstallEntries() }
+    elseif ($command -eq 'settings') { $reply = [ZvHelper]::SafetySettings() }
+    elseif ($command -eq 'antivirus') { $reply = Get-SecurityProducts 'AntiVirusProduct' }
+    elseif ($command -eq 'firewalls') { $reply = Get-SecurityProducts 'FirewallProduct' }
     elseif ($command -eq 'appx') { $reply = Get-PackagedApps }
     else { $reply = 'error' }
   } catch { $reply = 'error' }
@@ -349,6 +471,7 @@ class WindowsHelper {
     child.on('exit', stop);
     child.on('error', stop);
     child.stdin.on('error', stop);
+    child.stdin.write(Buffer.from(HELPER_SOURCE, 'utf8').toString('base64') + '\n');
     this.ready = new Promise<boolean>(resolve => {
       // The first start compiles the helper; on a loaded computer that can take a while.
       const timer = setTimeout(() => this.reset(child), 90_000);
@@ -425,11 +548,34 @@ export function disposeWindowsHelper(): void {
   helper.dispose();
 }
 
-/** The set of browsers with a real window open ('chrome', 'msedge'), or null when Windows could not be asked. */
-async function openBrowsers(command: 'list' | 'close chrome' | 'close msedge'): Promise<Set<string> | null> {
+/**
+ * The profile folder a browser window belongs to, from its AppUserModelID. The browsers build the ID
+ * as Name[.install suffix][.UserData.Profile2]; the part after the name is left out for the first
+ * profile ("Default"). Null: a guest window or a separate data folder, which has no profile here.
+ * Undefined: the window did not say.
+ */
+export function profileOfWindow(appId: string): string | null | undefined {
+  if (!appId) return undefined;
+  const named = /\.UserData\.([^.]+)$/i.exec(appId);
+  if (named) {
+    if (/^Default$/i.test(named[1])) return 'Default';
+    const number = /^Profile(\d+)$/i.exec(named[1]);
+    return number ? `Profile ${number[1]}` : null;
+  }
+  if (/\.(Default|Profile\d+|GuestProfile|SystemProfile)$/i.test(appId)) return null;
+  return 'Default';
+}
+
+/** The browsers with a real window open ('chrome', 'msedge') and their window IDs, or null when Windows could not be asked. */
+async function openBrowsers(command: 'list' | 'close chrome' | 'close msedge'): Promise<Map<string, string[]> | null> {
   const reply = await helper.request(command, command === 'list' ? 10_000 : 15_000);
   if (!reply?.startsWith('open')) return null;
-  return new Set(reply.slice(4).trim().split(',').filter(Boolean));
+  const windows = new Map<string, string[]>();
+  for (const row of reply.slice(4).trim().split(',').filter(Boolean)) {
+    const [name, appId = ''] = row.split('|');
+    windows.set(name, [...(windows.get(name) ?? []), appId]);
+  }
+  return windows;
 }
 
 export async function inspectAllBrowsersActivity(enabled: boolean): Promise<BrowserMonitorState> {
@@ -440,7 +586,7 @@ export async function inspectAllBrowsersActivity(enabled: boolean): Promise<Brow
   }
   const open = await openBrowsers('list');
   const [chrome, edge] = await Promise.all([
-    browserStatus('chrome', !!open?.has('chrome')), browserStatus('edge', !!open?.has('msedge')),
+    browserStatus('chrome', open?.get('chrome')), browserStatus('edge', open?.get('msedge')),
   ]);
   return {
     autoDetectEnabled: enabled, lastCheckedAt: open ? new Date().toISOString() : null, chrome: chrome.status,
@@ -520,4 +666,78 @@ export async function scanInstalledAppsSnapshot(): Promise<OsInstalledAppSnapsho
     else if (!packagedApps) return null; // No Store app list yet: a partial snapshot would look like new apps later.
   }
   return [...registry, ...packagedApps.rows];
+}
+
+/** Names of the common browsers behind a Windows "ProgId" (ChromeHTML, MSEdgeHTM, FirefoxURL-308046B0AF4A39CB). */
+function browserName(progId: string): string {
+  const known: Array<[RegExp, string]> = [
+    [/^Chrome/i, 'Google Chrome'], [/^MSEdge/i, 'Microsoft Edge'], [/^Firefox/i, 'Mozilla Firefox'],
+    [/^Opera/i, 'Opera'], [/^Brave/i, 'Brave'],
+  ];
+  return known.find(([pattern]) => pattern.test(progId))?.[1] ?? progId;
+}
+
+const digest = (lines: string[]) =>
+  lines.length === 0 ? '' : crypto.createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
+
+export type SettingsSnapshot = Map<SettingId, SettingReading>;
+
+/** Turns the helper's replies into readings. Null when Windows could not be read. */
+const activeProducts = (products: string[]) => products.filter(row => row.startsWith('on|')).map(row => row.slice(3));
+
+/** Windows Firewall from its service start type and its "office policy|this computer" rows; null when nothing was readable. */
+function windowsFirewall([service, ...profiles]: string[]): 'on' | 'off' | null {
+  if (service === '4') return 'off'; // The firewall service is disabled.
+  const values = profiles.map(row => row.split('|')).map(([policy, local]) => policy || local).filter(Boolean);
+  return values.length === 0 ? null : values.includes('0') ? 'off' : 'on';
+}
+
+export function parseSettings(reply: string | null, antivirus: string | null, firewalls: string | null = null): SettingsSnapshot | null {
+  if (!reply || reply === 'error') return null;
+  try {
+    const raw = JSON.parse(reply) as Record<string, string[]>;
+    const settings: SettingsSnapshot = new Map();
+    // A firewall from another maker protects the computer in place of the Windows one.
+    const otherFirewalls = firewalls && firewalls !== 'error'
+      ? activeProducts(JSON.parse(firewalls) as string[]).filter(name => !/windows|defender/i.test(name)) : [];
+    const firewall = otherFirewalls.length > 0 ? 'on' : windowsFirewall(raw.firewall);
+    if (firewall) settings.set('firewall', { value: firewall, items: otherFirewalls });
+    // "Never notify" keeps UAC itself on (EnableLUA) but changes the computer without asking (consent 0).
+    settings.set('uac', { value: raw.uac[0] === '0' || raw.uac[1] === '0' ? 'off' : 'on', items: [] });
+    settings.set('remoteDesktop', { value: raw.remoteDesktop[0], items: [] });
+    for (const id of ['proxy', 'dns'] as const) settings.set(id, { value: raw[id].slice(1).join(' '), items: raw[id].slice(1) });
+    // ZamuVault's own entry is switched on its Settings page. Commands are compared but not shown.
+    // Version numbers are left out, so an updated program is not a change.
+    const startup = raw.startup.slice(1).filter(row => !/^(zamuvault|zamudesk|electron)/i.test(row))
+      .map(row => row.replace(/\d+(\.\d+)+/g, ''));
+    settings.set('startup', { value: digest(startup), items: startup.map(row => row.split('\t')[0]) });
+    settings.set('hosts', { value: digest(raw.hosts.slice(1)), items: raw.hosts.slice(1) });
+    const progId = raw.defaultBrowser[0];
+    if (progId) settings.set('defaultBrowser', { value: browserName(progId), items: [browserName(progId)] });
+    const products = antivirus && antivirus !== 'error' ? JSON.parse(antivirus) as string[] : [];
+    if (products.length > 0) {
+      const active = activeProducts(products);
+      settings.set('antivirus', { value: active.length > 0 ? 'on' : 'off', items: [...new Set(active)] });
+      // Tamper Protection guards Microsoft Defender only; with another antivirus it says nothing.
+      const tamper = raw.tamper?.[0];
+      if (tamper && (active.length === 0 || active.some(name => /defender/i.test(name)))) {
+        settings.set('tamper', { value: tamper, items: [] });
+      }
+    }
+    return settings;
+  } catch {
+    return null;
+  }
+}
+
+let lastFirewalls: string | null = null;
+
+export async function readSystemSettings(): Promise<SettingsSnapshot | null> {
+  if (process.platform !== 'win32') return null;
+  const [settings, antivirus, firewalls] = await Promise.all([
+    helper.request('settings', 20_000), helper.request('antivirus', 20_000), helper.request('firewalls', 20_000),
+  ]);
+  // One missed answer must not look like the other firewall was switched off.
+  if (firewalls && firewalls !== 'error') lastFirewalls = firewalls;
+  return parseSettings(settings, antivirus, lastFirewalls);
 }

@@ -22,7 +22,7 @@ let window;
 let tray;
 let service;
 let quitting = false;
-let appearance = { lang: 'sw', theme: 'system', onboardingDone: false };
+let appearance = { lang: 'sw', theme: 'system', onboardingDone: false, lockSound: true };
 const token = randomBytes(32).toString('hex');
 const startup = ['--tray'];
 const desktopActions = new Set(['start-shift', 'open-review', 'open-reports', 'lock', 'open-updates']);
@@ -125,8 +125,9 @@ function readAppearance(file) {
       lang: stored.lang === 'en' ? 'en' : 'sw',
       theme: ['light', 'dark'].includes(stored.theme) ? stored.theme : 'system',
       onboardingDone: stored.onboardingDone === true,
+      lockSound: stored.lockSound !== false,
     };
-  } catch { return { lang: 'sw', theme: 'system', onboardingDone: false }; }
+  } catch { return { lang: 'sw', theme: 'system', onboardingDone: false, lockSound: true }; }
 }
 
 // Real Windows shell icons for detected files and for the installed browsers.
@@ -140,10 +141,38 @@ const browserExecutables = {
 // The only pages ZamuVault opens in a browser profile (src/shared/browserSignOut.ts has the same list):
 // the providers' official sign-out pages. Null opens a window of the profile.
 const browserProfilePages = new Set([
-  'https://accounts.google.com/Logout', 'https://login.live.com/logout.srf',
+  'https://accounts.google.com/Logout', 'https://login.microsoftonline.com/common/oauth2/v2.0/logout',
 ]);
 
-/** Opens a sign-out page, or a window, in a browser profile that ZamuVault detected (Default, Profile 1, ...). */
+/** The folders people save to most. All of them are watched from the start; the owner can switch any off. */
+function standardFolders(downloads) {
+  const folders = [{ id: 'win-downloads', label: 'Downloads', path: downloads, enabled: true, systemFolder: true }];
+  for (const [name, label] of [['desktop', 'Desktop'], ['documents', 'Documents'], ['pictures', 'Pictures'], ['videos', 'Videos'], ['music', 'Music']]) {
+    try {
+      folders.push({ id: `win-${name}`, label, path: app.getPath(name), enabled: true, systemFolder: true });
+    } catch { /* this Windows account has no such folder */ }
+  }
+  return folders;
+}
+
+/** Opens the Windows page of one safety setting; the person changes it there. */
+async function openWindowsSetting(id) {
+  const system = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  const pages = {
+    firewall: 'windowsdefender://network',
+    antivirus: 'windowsdefender://threat',
+    tamper: 'windowsdefender://threatsettings',
+    remoteDesktop: 'ms-settings:remotedesktop',
+    startup: 'ms-settings:startupapps',
+    proxy: 'ms-settings:network-proxy',
+    dns: 'ms-settings:network',
+    defaultBrowser: 'ms-settings:defaultapps',
+  };
+  if (id === 'uac') await shell.openPath(path.join(system, 'UserAccountControlSettings.exe'));
+  else if (id === 'hosts') shell.showItemInFolder(path.join(system, 'drivers', 'etc', 'hosts'));
+  else if (Object.hasOwn(pages, id)) await shell.openExternal(pages[id]);
+}
+
 function openBrowserProfile(kind, profileFolder, url) {
   if (!Object.hasOwn(browserExecutables, kind) || typeof profileFolder !== 'string' ||
       !/^(Default|Profile [1-9]\d{0,2})$/.test(profileFolder) || (url !== null && !browserProfilePages.has(url))) {
@@ -290,24 +319,25 @@ async function start() {
       console.error('Could not move the sign-in setting to the startup task:', error);
     }
   }
+  // A test copy (its own data folder) only pretends to open with Windows.
+  let testStartup = false;
   service = await startServer({
     configFile: path.join(userData, 'config.json'),
     rendererDirectory: path.join(__dirname, 'dist', 'renderer'),
     token,
     launchedInTray: process.argv.includes('--tray'),
-    knownFolders: [
-      { id: 'win-downloads', label: 'Downloads', path: downloads, enabled: true, systemFolder: true },
-      { id: 'win-desktop', label: 'Desktop', path: app.getPath('desktop'), enabled: false },
-    ],
+    knownFolders: standardFolders(downloads),
     idleSeconds: () => powerMonitor.getSystemIdleTime(),
     trashItem: file => shell.trashItem(file),
     openInstalledApps: () => shell.openExternal('ms-settings:appsfeatures'),
+    openWindowsSetting,
     openBrowserProfile,
     applyStartup: enabled => {
+      if (dataOverride) { testStartup = enabled; return; }
       if (storeStartup) storeStartup.setEnabled(enabled);
       else app.setLoginItemSettings({ openAtLogin: enabled, args: startup });
     },
-    startupEnabled: () => (storeStartup ? storeStartup.isEnabled() : app.getLoginItemSettings({ args: startup }).openAtLogin),
+    startupEnabled: () => dataOverride ? testStartup : (storeStartup ? storeStartup.isEnabled() : app.getLoginItemSettings({ args: startup }).openAtLogin),
     onWarning: visible => {
       if (!window || window.isDestroyed()) return;
       window.setAlwaysOnTop(visible);
@@ -432,6 +462,26 @@ async function start() {
     }
   });
 
+  // Saving the printable report as a PDF. The page's print styles show only the report.
+  ipcMain.handle('zamudesk:report:save-pdf', async (event, defaultName) => {
+    if (!isLocalSender(event) || typeof defaultName !== 'string') return { ok: false, canceled: false };
+    try {
+      const safeName = path.basename(defaultName).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 120) || 'ZamuVault.pdf';
+      const result = await dialog.showSaveDialog(window, {
+        defaultPath: path.join(app.getPath('documents'), safeName),
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      });
+      if (result.canceled || !result.filePath) return { ok: true, canceled: true };
+      const target = path.extname(result.filePath) ? result.filePath : result.filePath + '.pdf';
+      const pdf = await window.webContents.printToPDF({ pageSize: 'A4', printBackground: true, preferCSSPageSize: true });
+      writeFileSync(target, pdf);
+      return { ok: true, canceled: false, path: target };
+    } catch (error) {
+      console.error('Could not save the report as a PDF:', error);
+      return { ok: false, canceled: false };
+    }
+  });
+
   // Reading a settings backup chosen by the owner through the native Windows open dialog.
   ipcMain.handle('zamudesk:file:open-text', async (event, kind) => {
     if (!isLocalSender(event) || kind !== 'json') return { ok: false, canceled: false };
@@ -489,9 +539,9 @@ async function start() {
   ipcMain.on('zamudesk:appearance:set', (event, value) => {
     if (!isLocalSender(event) || !value || !['sw','en'].includes(value.lang) ||
         !['system','light','dark'].includes(value.theme)) return;
-    const next = { lang: value.lang, theme: value.theme, onboardingDone: value.onboardingDone === true };
+    const next = { lang: value.lang, theme: value.theme, onboardingDone: value.onboardingDone === true, lockSound: value.lockSound !== false };
     if (next.lang === appearance.lang && next.theme === appearance.theme &&
-        next.onboardingDone === appearance.onboardingDone) return;
+        next.onboardingDone === appearance.onboardingDone && next.lockSound === appearance.lockSound) return;
     try {
       mkdirSync(userData, { recursive: true });
       writeFileSync(appearanceFile + '.tmp', JSON.stringify(next), 'utf8');
@@ -543,12 +593,20 @@ async function start() {
   refreshTray();
   powerMonitor.on('lock-screen', () => service.setWindowsLocked(true));
   powerMonitor.on('unlock-screen', () => service.setWindowsLocked(false));
+  powerMonitor.on('suspend', () => service.recordPower('computerSlept'));
+  powerMonitor.on('resume', () => service.recordPower('computerWoke'));
   await window.loadURL(service.url);
   if (updateSupported) {
-    // A quiet Store check a few seconds after launch, then every six hours. A newer version shows
-    // the update icon (and a notification when the window is hidden); nothing installs until asked.
+    // A quiet Store check a few seconds after launch, then again whenever the window is opened or
+    // focused, after sleep or unlock (at most every 20 minutes) and at least once an hour. A newer
+    // version shows the update button by itself (and a notification when the window is hidden);
+    // nothing installs until asked.
+    const quietCheck = maxAgeMs => void updates.checkIfStale(maxAgeMs).catch(() => {});
     setTimeout(() => void updates.check().catch(() => {}), demoUpdate ? 2500 : 8000);
-    updateTimer = setInterval(() => void updates.check().catch(() => {}), 6 * 60 * 60 * 1000);
+    updateTimer = setInterval(() => quietCheck(55 * 60 * 1000), 60 * 60 * 1000);
+    window.on('focus', () => quietCheck(20 * 60 * 1000));
+    powerMonitor.on('resume', () => quietCheck(20 * 60 * 1000));
+    powerMonitor.on('unlock-screen', () => quietCheck(20 * 60 * 1000));
   }
   const initialAction = parseAction(process.argv);
   if (initialAction) dispatchAction(initialAction);

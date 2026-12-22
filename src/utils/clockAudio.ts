@@ -22,10 +22,10 @@ export function unlockClockAudio(): void {
 
 /**
  * Synthesizes a realistic mechanical watch/clock tick-tock impulse using Web Audio API.
- * Requires no external audio assets and respects user mute preference.
+ * Requires no external audio assets. `delaySeconds` is when the tick must be heard: the time the sound
+ * needs to reach the speakers is taken off, so it lands together with the movement on screen.
  */
-export function playClockTick(remainingSeconds: number, muted = false): void {
-  if (muted) return;
+export function playClockTick(remainingSeconds: number, delaySeconds = 0): void {
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -34,7 +34,7 @@ export function playClockTick(remainingSeconds: number, muted = false): void {
   }
   if (ctx.state !== 'running') return;
 
-  const now = ctx.currentTime;
+  const now = ctx.currentTime + Math.max(0, delaySeconds - (ctx.outputLatency || ctx.baseLatency || 0));
   const isTick = remainingSeconds % 2 === 0;
   const isUrgent = remainingSeconds <= 5;
 

@@ -1,6 +1,5 @@
 import {
   ArrowUpCircle,
-  ChevronDown,
   Download,
   Folder,
   FolderPlus,
@@ -28,18 +27,26 @@ import type {
   Language,
   OwnerSecurityState,
   ProtectionConfig,
+  SettingsBackup,
   ThemeMode,
   TrustedItem,
   WatchedFolder,
 } from '../shared/types';
-import { SectionHeader, Switch } from './ui';
+import { FOLDER_ICONS, SectionHeader, Switch } from './ui';
 import { PinInput } from './PinInput';
+import { TIMEOUT_PRESETS } from './ProtectionPanel';
 import { UpdateSection } from './UpdateSection';
 
+/** The ids are also the targets the Assistant opens. */
+export type SettingsSectionId =
+  | 'settings-folders' | 'settings-lock' | 'settings-security' | 'settings-startup' | 'settings-appearance'
+  | 'settings-trusted' | 'settings-backup' | 'settings-updates' | 'settings-about';
+
 interface SettingsPanelProps {
+  section: SettingsSectionId;
+  onChangeSection: (section: SettingsSectionId) => void;
   dict: Dictionary;
   version: string;
-  onOpenUpdates: () => void;
   lang: Language;
   onChangeLang: (language: Language) => void;
   themeMode: ThemeMode;
@@ -59,6 +66,7 @@ interface SettingsPanelProps {
   onSetOwnerPin: (newPin: string, currentPin: string) => Promise<void>;
   onRemoveOwnerPin: (pin: string) => Promise<void>;
   onImportSettings: (backup: unknown, onSuccess: () => void) => Promise<boolean>;
+  onExportSettings: (onReady: (backup: SettingsBackup) => void) => void;
   busy: boolean;
 }
 
@@ -69,39 +77,28 @@ interface InlineNotice {
 
 const WARNING_PRESETS = [10, 15, 30];
 
+/** One page of the settings: only the one chosen in the menu is on screen. */
 function SettingsSection({
   id,
+  open,
   icon,
   title,
   description,
-  defaultOpen = false,
   children,
 }: {
-  id: string;
+  id: SettingsSectionId;
+  open: SettingsSectionId;
   icon: LucideIcon;
   title: string;
   description: string;
-  defaultOpen?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-
+  if (open !== id) return null;
   return (
-    <details
-      id={id}
-      aria-labelledby={id + '-title'}
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      className="zv-card scroll-mt-24 overflow-hidden"
-    >
-      <summary className="zv-settings-summary flex items-start gap-3 p-5 sm:p-6">
-        <div className="min-w-0 flex-1">
-          <SectionHeader id={id + '-title'} icon={icon} title={title} description={description} />
-        </div>
-        <ChevronDown size={18} className="mt-1 shrink-0 text-ink-3" aria-hidden="true" />
-      </summary>
-      <div className="px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>
-    </details>
+    <section id={id} aria-labelledby={id + '-title'} className="zv-card zv-page p-5 sm:p-6">
+      <SectionHeader id={id + '-title'} icon={icon} title={title} description={description} />
+      <div className="mt-6">{children}</div>
+    </section>
   );
 }
 
@@ -139,8 +136,10 @@ export function SettingsPanel({
   onSetOwnerPin,
   onRemoveOwnerPin,
   onImportSettings,
-  onOpenUpdates,
+  onExportSettings,
   busy,
+  section,
+  onChangeSection,
 }: SettingsPanelProps) {
   const [folderPath, setFolderPath] = useState('');
   const [folderLabel, setFolderLabel] = useState('');
@@ -215,10 +214,8 @@ export function SettingsPanel({
     }
   };
 
-  const handleExportSettings = async () => {
-    setBackupNotice(null);
+  const saveBackup = async (backup: SettingsBackup) => {
     try {
-      const backup = await api.exportSettings();
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
       const suggestedName = `ZamuVault-mipangilio-${stamp}.json`;
       const content = JSON.stringify(backup, null, 2) + '\n';
@@ -318,23 +315,17 @@ export function SettingsPanel({
     setTrustedInput('');
   };
 
-  const sections: Array<{ id: string; label: string; icon: LucideIcon }> = [
-    { id: 'settings-appearance', label: s.themeTitle, icon: Palette },
+  const sections: Array<{ id: SettingsSectionId; label: string; icon: LucideIcon }> = [
     { id: 'settings-folders', label: s.foldersTitle, icon: FolderSearch },
     { id: 'settings-lock', label: dict.overview.lockCardTitle, icon: TimerReset },
     { id: 'settings-security', label: p.sectionTitle, icon: Lock },
-    { id: 'settings-startup', label: s.startupTitle, icon: Power },
-    { id: 'settings-backup', label: t.backupTitle, icon: Download },
     { id: 'settings-trusted', label: s.trustedTitle, icon: ShieldCheck },
+    { id: 'settings-startup', label: s.startupTitle, icon: Power },
+    { id: 'settings-appearance', label: s.themeTitle, icon: Palette },
+    { id: 'settings-backup', label: t.backupTitle, icon: Download },
     { id: 'settings-updates', label: u.title, icon: ArrowUpCircle },
     { id: 'settings-about', label: s.aboutTitle, icon: Info },
   ];
-
-  const openSettingsSection = (id: string) => {
-    const section = document.getElementById(id);
-    if (section instanceof HTMLDetailsElement) section.open = true;
-    section?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
 
   const themeOptions: Array<{ id: ThemeMode; label: string; icon: LucideIcon }> = [
     { id: 'system', label: s.themeSystem, icon: Monitor },
@@ -344,37 +335,35 @@ export function SettingsPanel({
 
   return (
     <div className="@container">
-      <div className="grid items-start gap-6 @5xl:grid-cols-[13rem_minmax(0,1fr)]">
-        <label className="sr-only @5xl:hidden" htmlFor="settings-jump">{s.title}</label>
+      <div className="grid items-start gap-6 @4xl:grid-cols-[16rem_minmax(0,1fr)]">
+        <label className="sr-only @4xl:hidden" htmlFor="settings-jump">{s.title}</label>
         <select
           id="settings-jump"
-          value=""
+          value={section}
           aria-label={s.title}
-          className="zv-input w-full @5xl:hidden"
-          onChange={(event) => {
-            if (event.target.value) openSettingsSection(event.target.value);
-          }}
+          className="zv-input w-full @4xl:hidden"
+          onChange={(event) => onChangeSection(event.target.value as SettingsSectionId)}
         >
-          <option value="">{s.title}</option>
           {sections.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
         </select>
 
-        <nav aria-label={s.title} className="sticky top-24 hidden flex-col gap-0.5 @5xl:flex">
+        <nav aria-label={s.title} className="zv-card sticky top-24 hidden flex-col gap-0.5 p-2 @4xl:flex">
           {sections.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
-              onClick={() => openSettingsSection(id)}
-              className="zv-nav-item text-[13px]"
+              onClick={() => onChangeSection(id)}
+              aria-current={section === id ? 'page' : undefined}
+              className="zv-nav-item zv-settings-item"
             >
               <Icon size={16} aria-hidden="true" className="shrink-0" />
-              <span className="truncate">{label}</span>
+              <span>{label}</span>
             </button>
           ))}
         </nav>
 
         <div className="min-w-0 space-y-6">
-          <SettingsSection id="settings-appearance" icon={Palette} title={s.themeTitle} description={t.appearanceDesc} defaultOpen>
+          <SettingsSection open={section} id="settings-appearance" icon={Palette} title={s.themeTitle} description={t.appearanceDesc}>
             <div className="grid gap-3 @xl:grid-cols-3" role="group" aria-label={s.themeTitle}>
               {themeOptions.map(({ id, label, icon: Icon }) => {
                 const active = themeMode === id;
@@ -412,12 +401,13 @@ export function SettingsPanel({
             </div>
           </SettingsSection>
 
-          <SettingsSection id="settings-folders" icon={FolderSearch} title={s.foldersTitle} description={t.foldersDesc}>
+          <SettingsSection open={section} id="settings-folders" icon={FolderSearch} title={s.foldersTitle} description={t.foldersDesc}>
             <ul className="zv-divider rounded-xl border border-line">
-              {folders.map((folder) => (
-                <li key={folder.id} className="flex items-center gap-3 px-4 py-3">
+              {folders.map((folder) => {
+                const FolderIcon = FOLDER_ICONS[folder.id] ?? Folder;
+                return <li key={folder.id} className="flex items-center gap-3 px-4 py-3">
                   <span className="zv-tile h-9 w-9" data-tone={folder.enabled && folder.exists ? 'accent' : 'neutral'}>
-                    <Folder size={17} aria-hidden="true" />
+                    <FolderIcon size={17} aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -448,8 +438,8 @@ export function SettingsPanel({
                       <Trash2 size={16} aria-hidden="true" />
                     </button>
                   )}
-                </li>
-              ))}
+                </li>;
+              })}
             </ul>
 
             <div className="mt-4 flex flex-wrap items-start gap-3">
@@ -493,9 +483,42 @@ export function SettingsPanel({
             {formError && <p role="alert" className="mt-3 text-sm font-medium text-danger">{formError}</p>}
           </SettingsSection>
 
-          <SettingsSection id="settings-lock" icon={TimerReset} title={dict.overview.lockCardTitle} description={t.lockSettingsDesc}>
+          <SettingsSection open={section} id="settings-lock" icon={TimerReset} title={dict.overview.lockCardTitle} description={dict.overview.howLockTitle}>
+            <div className="zv-divider">
+            <SettingRow
+              title={dict.protection.enableTimerBtn}
+              hint={dict.overview.howLock}
+              control={
+                <Switch
+                  checked={protection.enabled}
+                  label={dict.protection.enableTimerBtn}
+                  disabled={busy}
+                  onChange={(enabled) => onUpdateProtection({ enabled })}
+                />
+              }
+            />
+            <SettingRow
+              title={dict.protection.timeoutLabel}
+              control={
+                <div className="zv-seg" role="group" aria-label={dict.protection.timeoutLabel}>
+                  {TIMEOUT_PRESETS.map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      disabled={busy || !protection.enabled}
+                      aria-pressed={protection.idleTimeoutMinutes === mins}
+                      onClick={() => onUpdateProtection({ idleTimeoutMinutes: mins })}
+                      className="tabular-nums"
+                    >
+                      {mins} {dict.metrics.minutesUnit}
+                    </button>
+                  ))}
+                </div>
+              }
+            />
             <SettingRow
               title={dict.protection.warningLabel}
+              hint={t.lockSettingsDesc}
               control={
                 <div className="zv-seg" role="group" aria-label={dict.protection.warningLabel}>
                   {WARNING_PRESETS.map((secs) => (
@@ -513,9 +536,10 @@ export function SettingsPanel({
                 </div>
               }
             />
+            </div>
           </SettingsSection>
 
-          <SettingsSection id="settings-security" icon={Lock} title={p.sectionTitle} description={p.sectionDesc}>
+          <SettingsSection open={section} id="settings-security" icon={Lock} title={p.sectionTitle} description={p.sectionDesc}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="zv-badge" data-tone={ownerSecurity.pinEnabled ? 'ok' : 'neutral'}>
                 {ownerSecurity.pinEnabled ? p.stateOn : p.stateOff}
@@ -566,7 +590,7 @@ export function SettingsPanel({
             )}
           </SettingsSection>
 
-          <SettingsSection id="settings-startup" icon={Power} title={s.startupTitle} description={t.startupDesc}>
+          <SettingsSection open={section} id="settings-startup" icon={Power} title={s.startupTitle} description={t.startupDesc}>
             <div className="zv-divider">
               <SettingRow
                 title={s.runAtStartupLabel}
@@ -597,9 +621,9 @@ export function SettingsPanel({
             </div>
           </SettingsSection>
 
-          <SettingsSection id="settings-backup" icon={Download} title={t.backupTitle} description={t.backupDesc}>
+          <SettingsSection open={section} id="settings-backup" icon={Download} title={t.backupTitle} description={t.backupDesc}>
             <div className="flex flex-wrap items-center gap-2.5">
-              <button type="button" disabled={busy} onClick={() => void handleExportSettings()} className="zv-btn">
+              <button type="button" disabled={busy} onClick={() => { setBackupNotice(null); onExportSettings((backup) => void saveBackup(backup)); }} className="zv-btn">
                 <Download size={16} aria-hidden="true" />
                 {t.exportSettingsBtn}
               </button>
@@ -635,7 +659,7 @@ export function SettingsPanel({
             )}
           </SettingsSection>
 
-          <SettingsSection id="settings-trusted" icon={ShieldCheck} title={s.trustedTitle} description={t.trustedDesc}>
+          <SettingsSection open={section} id="settings-trusted" icon={ShieldCheck} title={s.trustedTitle} description={t.trustedDesc}>
             <form onSubmit={handleSubmitTrusted} className="flex flex-col gap-3 @xl:flex-row">
               <input
                 type="text"
@@ -673,9 +697,9 @@ export function SettingsPanel({
             )}
           </SettingsSection>
 
-          <UpdateSection dict={dict} lang={lang} version={version} onOpenUpdates={onOpenUpdates} />
+          {section === 'settings-updates' && <UpdateSection dict={dict} lang={lang} version={version} />}
 
-          <SettingsSection id="settings-about" icon={Info} title={s.aboutTitle} description={t.aboutDesc}>
+          <SettingsSection open={section} id="settings-about" icon={Info} title={s.aboutTitle} description={t.aboutDesc}>
             <dl className="grid gap-3 text-sm @xl:grid-cols-2">
               <div className="zv-well px-4 py-3">
                 <dt className="text-xs text-ink-3">{s.versionLabel}</dt>

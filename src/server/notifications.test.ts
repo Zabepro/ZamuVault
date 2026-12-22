@@ -25,7 +25,7 @@ test('notifications: one per new folder, one per installer, none for temporary f
     startupEnabled: () => false,
     onWarning: () => {},
     notify: item => { toasts.push(item); },
-    readInstalledApps: async () => [],
+    readSystemSettings: async () => null, readInstalledApps: async () => [],
     readBrowserActivity: async enabled => ({
       autoDetectEnabled: enabled,
       lastCheckedAt: new Date().toISOString(),

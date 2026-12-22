@@ -14,17 +14,20 @@ import { NotificationCenterDrawer } from './components/NotificationCenterDrawer'
 import { OverviewPanel } from './components/OverviewPanel';
 import { PinPromptModal } from './components/PinPromptModal';
 import { ReportsPanel } from './components/ReportsPanel';
-import { SettingsPanel } from './components/SettingsPanel';
+import { SettingsPanel, type SettingsSectionId } from './components/SettingsPanel';
 import { SetupWizard } from './components/SetupWizard';
+import { StartShiftModal } from './components/StartShiftModal';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
-import { UpdateDrawer } from './components/UpdateDrawer';
+import { updateErrorText } from './components/UpdateSection';
+import { AssistantBuddy } from './components/AssistantBuddy';
 import { AssistantPanel } from './components/AssistantPanel';
 import type { AssistantAction, AssistantContext } from './shared/assistant/knowledge';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { ScanModal } from './components/ScanModal';
 import { computeAppCounts, computeShiftCounts } from './shared/format';
 import { DICTIONARIES } from './shared/i18n';
+import { pendingSettings } from './shared/systemSettings';
 import { releaseNoteFor } from './shared/releaseNotes';
 import type {
   DetectedFile,
@@ -32,9 +35,17 @@ import type {
   NavSection,
   NotificationItem,
   ProtectionConfig,
+  SettingsBackup,
   ShiftSessionState,
   ThemeMode,
 } from './shared/types';
+
+/** Runs one request per id, one after another, and returns the last state. */
+async function inTurn(ids: string[], request: (id: string) => Promise<ShiftSessionState>): Promise<ShiftSessionState> {
+  let state: ShiftSessionState | undefined;
+  for (const id of ids) state = await request(id);
+  return state ?? api.getState();
+}
 
 export default function App() {
   const [lang, setLang] = useState<Language>(() => window.zamudeskDesktop?.getAppearance()?.lang ?? 'sw');
@@ -52,16 +63,18 @@ export default function App() {
   const [deleteTargets, setDeleteTargets] = useState<DetectedFile[]>([]);
   const [scanOpen, setScanOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [updatesOpen, setUpdatesOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [trayOverviewDismissed, setTrayOverviewDismissed] = useState(false);
   const [reviewTarget, setReviewTarget] = useState<string>();
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('settings-folders');
   const [connectionFailed, setConnectionFailed] = useState(false);
   // In a plain browser preview (no desktop bridge) the welcome screen is skipped.
   const [onboardingDone, setOnboardingDone] = useState<boolean>(
     () => window.zamudeskDesktop?.getAppearance()?.onboardingDone ?? true
   );
+  const [lockSound, setLockSound] = useState(() => window.zamudeskDesktop?.getAppearance()?.lockSound ?? true);
   const [pinPrompt, setPinPrompt] = useState<{
     id: number;
     action: (pin?: string) => Promise<ShiftSessionState>;
@@ -95,8 +108,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    window.zamudeskDesktop?.saveAppearance({ lang, theme: themeMode, onboardingDone });
-  }, [lang, themeMode, onboardingDone]);
+    window.zamudeskDesktop?.saveAppearance({ lang, theme: themeMode, onboardingDone, lockSound });
+  }, [lang, themeMode, onboardingDone, lockSound]);
 
   useEffect(() => window.zamudeskDesktop?.onAppearanceSaved(ok => {
     if (!ok) setErrorMsg(DICTIONARIES[lang].ui.saveAppearanceFailed);
@@ -204,6 +217,8 @@ export default function App() {
     [state]
   );
 
+  const changedSettings = useMemo(() => (state ? pendingSettings(state.settings) : []), [state]);
+
   const unreadNotifications = useMemo(
     () => (state ? state.notifications.filter((n) => !n.read).length : 0),
     [state]
@@ -228,18 +243,17 @@ export default function App() {
   }[section];
 
   const handleConfirmDelete = async (files: DetectedFile[], permanent: boolean) => {
-    await runAction(async () => {
-      const next =
-        files.length === 1
-          ? await api.deleteFile(files[0].id, true, permanent)
-          : await api.deleteFilesBatch(
-              files.map((f) => f.id),
-              true,
-              permanent
-            );
-      setDeleteTargets([]);
-      return next;
-    });
+    await runAction(() =>
+      files.length === 1
+        ? api.deleteFile(files[0].id, true, permanent)
+        : api.deleteFilesBatch(
+            files.map((f) => f.id),
+            true,
+            permanent
+          )
+    );
+    // Also after a failure: the error message is on the page behind this dialog.
+    setDeleteTargets([]);
   };
 
   const handleRemoveApp = (appId: string) => {
@@ -282,6 +296,14 @@ export default function App() {
   const handleImportSettings = (backup: unknown, onSuccess: () => void) =>
     runAction((pin) => api.importSettings(backup, pin), undefined, onSuccess);
 
+  const handleExportSettings = (onReady: (backup: SettingsBackup) => void) => {
+    let backup: SettingsBackup | null = null;
+    void runAction(async (pin) => {
+      backup = await api.exportSettings(pin);
+      return api.getState();
+    }, undefined, () => { if (backup) onReady(backup); });
+  };
+
   const handleClearHistory = (onSuccess: () => void) => {
     void runAction((pin) => api.clearShiftHistory(pin), undefined, onSuccess);
   };
@@ -300,6 +322,17 @@ export default function App() {
   const navigate = (next: NavSection) => {
     setSection(next);
     setReviewTarget(undefined);
+    window.scrollTo({ top: 0 });
+  };
+
+  const openFolderSettings = () => {
+    setSettingsSection('settings-folders');
+    navigate('settings');
+  };
+
+  const openActivityRecord = () => {
+    navigate('reports');
+    window.setTimeout(() => document.getElementById('activity-record')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
   };
 
   // After an update (in-app or by the Store in the background) the new version introduces itself once.
@@ -311,8 +344,17 @@ export default function App() {
 
   const openUpdates = useCallback(() => {
     setNotificationsOpen(false);
-    setUpdatesOpen(true);
+    setSection('settings');
+    setSettingsSection('settings-updates');
+    window.scrollTo({ top: 0 });
+    void updaterBridge.check();
   }, []);
+
+  // The button has no room for a reason, so a failed update says it at the top of the page.
+  const updateFailure = updateStatus?.phase === 'error' && updateStatus.latestVersion ? updateErrorText(updateStatus, dict) : null;
+  useEffect(() => {
+    if (updateFailure) setErrorMsg(updateFailure);
+  }, [updateFailure]);
 
   // F1 opens and closes the ZamuVault Assistant, as Help does in other Windows apps.
   useEffect(() => {
@@ -340,7 +382,7 @@ export default function App() {
     runAtStartup: Boolean(state?.background.runAtStartup),
     version,
     updateAvailable: updateStatus?.phase === 'available',
-    completedShifts: state?.shiftHistory.length ?? 0,
+    completedShifts: state?.completedShifts ?? 0,
   }), [state, fileCounts.pending, appCounts.pending, updateStatus?.phase]);
 
   // The Assistant only opens places; the owner still makes every change.
@@ -356,14 +398,7 @@ export default function App() {
       return;
     }
     navigate(action.section);
-    if (action.anchor) {
-      const anchor = action.anchor;
-      window.setTimeout(() => {
-        const target = document.getElementById(anchor);
-        if (target instanceof HTMLDetailsElement) target.open = true;
-        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 120);
-    }
+    if (action.anchor) setSettingsSection(action.anchor as SettingsSectionId);
   }, [openUpdates, state?.active]);
 
   useEffect(() => {
@@ -388,6 +423,7 @@ export default function App() {
   // Quick actions from the tray, the Windows Jump List and launch arguments. Registered once the
   // first state is loaded, so an action such as Start shift cannot race with the first refresh.
   const stateReady = state !== null;
+  const shiftRunning = Boolean(state?.active);
   useEffect(() => {
     const bridge = window.zamudeskDesktop;
     if (!bridge?.onAction || !stateReady) return;
@@ -396,7 +432,7 @@ export default function App() {
       if (action === 'start-shift') {
         setSection('overview');
         setReviewTarget(undefined);
-        void runAction(() => api.startShift());
+        if (!shiftRunning) setStartOpen(true);
       } else if (action === 'open-review') {
         setSection('files');
         setReviewTarget(undefined);
@@ -409,7 +445,7 @@ export default function App() {
         openUpdates();
       }
     });
-  }, [openUpdates, runAction, stateReady]);
+  }, [openUpdates, runAction, shiftRunning, stateReady]);
 
   const handlePinSubmit = (pin: string) => {
     if (pinPrompt) void runAction(pinPrompt.action, pin, pinPrompt.onSuccess);
@@ -444,10 +480,24 @@ export default function App() {
         dict={dict}
         lang={lang}
         version={version}
-        pinEnabled={state.ownerSecurity.pinEnabled}
+        state={state}
+        themeMode={themeMode}
         onChangeLang={setLang}
-        onSetPin={async (pin) => { setState(await api.setOwnerPin(pin)); }}
-        onComplete={() => setOnboardingDone(true)}
+        onChangeTheme={setThemeMode}
+        onFinish={async ({ folders, lockMinutes, pin, startWithWindows }) => {
+          let next = state;
+          for (const folder of state.watchedFolders) {
+            const enabled = folders.includes(folder.id);
+            if (folder.exists && folder.enabled !== enabled) next = await api.toggleFolder(folder.id, enabled);
+          }
+          next = await api.updateProtection(lockMinutes > 0 ? { enabled: true, idleTimeoutMinutes: lockMinutes } : { enabled: false });
+          // Windows may refuse; it can be switched on later in Settings.
+          if (startWithWindows && !next.background.runAtStartup) next = await api.updateBackground({ runAtStartup: true }).catch(() => next);
+          // Last, so that the PIN is not asked for the answers above.
+          if (pin) next = await api.setOwnerPin(pin);
+          setState(next);
+          setOnboardingDone(true);
+        }}
       />
     );
   }
@@ -522,11 +572,12 @@ export default function App() {
         activeSection={section}
         onSelectSection={navigate}
         pendingFilesCount={fileCounts.pending}
-        pendingAppsCount={appCounts.pending}
-        activeBrowsersCount={Number(state.browsers.chrome.running) + Number(state.browsers.edge.running)}
+        pendingAppsCount={appCounts.pending + changedSettings.length}
+        activeBrowsersCount={new Set(activeBrowsers.map((account) => `${account.browser}:${account.profileFolder}`)).size}
         shiftActive={state.active}
         shiftStartedAt={state.startedAt}
-        onStartShift={() => void runAction(() => api.startShift())}
+        shiftHolder={state.operatorName}
+        onStartShift={() => setStartOpen(true)}
         onEndShift={() => setWizardOpen(true)}
         busy={busy}
       />
@@ -544,14 +595,13 @@ export default function App() {
           onToggleNotifications={() => setNotificationsOpen((prev) => !prev)}
           onChangeLanguage={setLang}
           onToggleTheme={() => setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')}
-          onStartShift={() => void runAction(() => api.startShift())}
+          onStartShift={() => setStartOpen(true)}
           onOpenCleanWizard={() => setWizardOpen(true)}
           onLockNow={() => void runAction(() => api.lockNow())}
-          onOpenUpdates={openUpdates}
           busy={busy}
         />
 
-        <main className="mx-auto w-full max-w-[1360px] flex-1 space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1560px] flex-1 space-y-5 px-4 pt-6 pb-24 sm:px-6 lg:px-8">
           {connectionFailed && (
             <p role="status" className="flex items-center gap-2.5 rounded-xl border border-warn/30 bg-warn-soft px-4 py-2.5 text-sm font-medium text-warn">
               <WifiOff size={16} className="shrink-0" aria-hidden="true" />
@@ -576,16 +626,17 @@ export default function App() {
             </div>
           )}
 
+          <div key={section} className="zv-page">
           {section === 'overview' && (
             <OverviewPanel
               dict={dict}
               lang={lang}
               state={state}
               onNavigate={navigate}
-              onSelectNotification={handleSelectNotification}
-              onOpenNotifications={() => setNotificationsOpen(true)}
+              onOpenRecord={openActivityRecord}
+              onOpenFolders={openFolderSettings}
               onUpdateProtection={handleUpdateProtection}
-              onStartShift={() => void runAction(() => api.startShift())}
+              onStartShift={() => setStartOpen(true)}
               onOpenCleanWizard={() => setWizardOpen(true)}
               onScanNow={() => setScanOpen(true)}
               onEnableDownloads={downloadsCanBeEnabled
@@ -601,12 +652,14 @@ export default function App() {
               reviewTarget={reviewTarget}
               dict={dict}
               lang={lang}
+              closedPeriods={state.closedPeriods ?? []}
               files={state.files}
               onEnableDownloads={downloadsCanBeEnabled
                 ? () => void runAction(() => api.toggleFolder('win-downloads', true))
                 : undefined}
               shiftActive={state.active}
               watchedFolders={state.watchedFolders}
+              onWatchFolders={(ids) => void runAction(() => inTurn(ids, (id) => api.toggleFolder(id, true)))}
               onKeep={(id) => void runAction(() => api.keepFile(id))}
               onKeepBatch={(ids) => void runAction(() => api.keepFilesBatch(ids))}
               onTrustFile={(file) =>
@@ -614,6 +667,7 @@ export default function App() {
               }
               onRequestDelete={setDeleteTargets}
               onScanNow={() => setScanOpen(true)}
+              onManageFolders={openFolderSettings}
               busy={busy}
             />
           )}
@@ -624,6 +678,9 @@ export default function App() {
               dict={dict}
               lang={lang}
               apps={state.apps}
+              settings={state.settings}
+              onReviewSettings={(ids) => void runAction(() => api.reviewSettings(ids))}
+              onOpenSetting={(id) => void runAction(() => api.openWindowsSetting(id))}
               shiftActive={state.active}
               onTrustApp={(id) => void runAction(() => api.trustApp(id))}
               onRemoveApp={handleRemoveApp}
@@ -642,7 +699,7 @@ export default function App() {
                 void runAction((pin) => api.toggleBrowserAutoDetect(enabled, pin))
               }
               onRefresh={() => void runAction(() => api.refreshBrowsers())}
-              onClearSession={(id) => void runAction(() => api.clearBrowserSession(id, false))}
+              onClearSessions={(ids) => void runAction(() => inTurn(ids, (id) => api.clearBrowserSession(id, false)))}
               onClearAll={() => void runAction(() => api.clearAllBrowsers(false))}
               onOpenProfile={(id, action) => runAction(() => api.openBrowserProfile(id, action))}
               busy={busy}
@@ -650,11 +707,22 @@ export default function App() {
           )}
 
           {section === 'reports' && (
-            <ReportsPanel dict={dict} lang={lang} state={state} onClearHistory={handleClearHistory} busy={busy} />
+            <ReportsPanel
+              dict={dict}
+              lang={lang}
+              state={state}
+              onClearHistory={handleClearHistory}
+              onOpenHistory={() => void runAction((pin) => api.openHistory(pin))}
+              onLockHistory={() => void api.lockHistory().then(setState).catch(() => undefined)}
+              onSetPin={() => { setSettingsSection('settings-security'); navigate('settings'); }}
+              busy={busy}
+            />
           )}
 
           {section === 'settings' && (
             <SettingsPanel
+              section={settingsSection}
+              onChangeSection={setSettingsSection}
               version={version}
               lang={lang}
               onChangeLang={setLang}
@@ -664,7 +732,7 @@ export default function App() {
               protection={state.protection}
               onUpdateProtection={handleUpdateProtection}
               background={state.background}
-              onUpdateBackground={(partial) => void runAction(() => api.updateBackground(partial))}
+              onUpdateBackground={(partial) => void runAction((pin) => api.updateBackground(partial, pin))}
               trustedItems={state.trustedItems}
               onAddTrusted={(val) => void runAction(() => api.addTrustedItem('file', val, val))}
               onRemoveTrusted={(id) => void runAction(() => api.removeTrustedItem(id))}
@@ -676,16 +744,20 @@ export default function App() {
               onSetOwnerPin={handleSetOwnerPin}
               onRemoveOwnerPin={handleRemoveOwnerPin}
               onImportSettings={handleImportSettings}
-              onOpenUpdates={openUpdates}
+              onExportSettings={handleExportSettings}
               busy={busy}
             />
           )}
+          </div>
         </main>
       </div>
 
-      <UpdateDrawer dict={dict} lang={lang} open={updatesOpen} onClose={() => setUpdatesOpen(false)} />
-
+      {!assistantOpen && (
+        <AssistantBuddy label={dict.assistant.launcherLabel} onOpen={() => setAssistantOpen(true)} />
+      )}
+      {/* A new key at every shift change: the next person never sees the questions of the one before. */}
       <AssistantPanel
+        key={state.active ? state.shiftId : 'no-shift'}
         dict={dict}
         lang={lang}
         open={assistantOpen}
@@ -694,7 +766,7 @@ export default function App() {
         onAction={handleAssistantAction}
       />
 
-      {updatedNote && !updatesOpen && (
+      {updatedNote && (
         <WhatsNewModal dict={dict} lang={lang} note={updatedNote} onClose={() => void updaterBridge.markSeen()} />
       )}
 
@@ -705,6 +777,8 @@ export default function App() {
         notifications={state.notifications}
         onClose={() => setNotificationsOpen(false)}
         onMarkAllRead={() => void runAction(() => api.markAllNotificationsRead())}
+        onClear={(id) => void runAction(() => api.clearNotifications(id))}
+        onClearAll={() => void runAction(() => api.clearNotifications())}
         onSelectNotification={handleSelectNotification}
       />
 
@@ -724,11 +798,25 @@ export default function App() {
         />
       )}
 
+      {startOpen && !state.active && (
+        <StartShiftModal
+          dict={dict}
+          recentNames={[...new Set(state.shiftHistory.flatMap((entry) => entry.operatorName ?? []))].slice(0, 4)}
+          busy={busy}
+          onStart={(name) => {
+            setStartOpen(false);
+            void runAction(() => api.startShift(name));
+          }}
+          onCancel={() => setStartOpen(false)}
+        />
+      )}
+
       {wizardOpen && <CleanShiftWizardModal
         dict={dict}
         open={wizardOpen}
         pendingFiles={state.files.filter((f) => f.status === 'pending')}
         pendingApps={state.apps.filter((a) => a.status === 'pending')}
+        changedSettings={changedSettings}
         detectedBrowsers={activeBrowsers}
         onClose={() => setWizardOpen(false)}
         lang={lang}
@@ -754,6 +842,8 @@ export default function App() {
         visible={state.idle.phase === 'warning'}
         secondsUntilLock={state.idle.secondsUntilLock}
         warningTotalSeconds={state.idle.warningTotalSeconds}
+        sound={lockSound}
+        onToggleSound={() => setLockSound((on) => !on)}
         onCancelLock={() => void runAction(() => api.pingActivity())}
         onLockNow={() => void runAction(() => api.lockNow())}
         busy={busy}

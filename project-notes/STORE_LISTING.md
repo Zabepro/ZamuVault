@@ -84,6 +84,32 @@ Version in `package.json` must be higher than the version already published (the
 
 ### What's new in this version (Partner Center field)
 
+2.0.4 — Kiswahili:
+
+> Zamu zilizopita sasa zinalindwa kwa PIN ya mmiliki: majina, kumbukumbu na nakala rudufu havionekani kwa mtu anayefuata.
+> Kumbukumbu za kila zamu iliyokamilika zinafunguka zikiwa na matukio na saa zake.
+> Mazungumzo na Msaidizi yanafutika zamu inapoanza au kuisha.
+
+2.0.4 — English:
+
+> Past shifts are now protected by the owner PIN: names, records and the settings backup are hidden from the next person.
+> The record of every finished shift opens, with its events and their times.
+> The chat with the Assistant is erased when a shift starts or ends.
+
+2.0.3 — Kiswahili:
+
+> Msaidizi mpya: roboti mdogo chini kulia (au F1) anayejibu maswali kuhusu ZamuVault na kukushauri hatua inayofuata, bila mtandao.
+> ZamuVault sasa inaangalia mipangilio ya usalama ya Windows wakati wa zamu, kama firewall na kinga ya virusi, na kukujulisha ikibadilika.
+> Zamu inaweza kuwa na jina la anayeishika, na kumbukumbu ya matukio na saa zake. Ripoti mpya ya PDF.
+> Mwonekano mpya, mwongozo rahisi wa kuanza, na folda za kawaida za Windows zinafuatiliwa tangu mwanzo.
+
+2.0.3 — English:
+
+> A new Assistant: a small robot at the bottom right (or F1) answers questions about ZamuVault and advises the next step, with no internet.
+> ZamuVault now watches Windows safety settings during a shift, such as the firewall and virus protection, and tells you when one changes.
+> A shift can carry the name of the person who holds it, with a record of events and their times. A new PDF report.
+> A new look, a simpler first start, and the usual Windows folders watched from the beginning.
+
 2.0.2 — Kiswahili:
 
 > Msaidizi wa ZamuVault: bonyeza Msaada (au F1) na uulize lolote kuhusu ZamuVault, kwa Kiswahili au
@@ -158,7 +184,11 @@ folder.
 >
 > **Zamu inaendelea:** Hata ZamuVault ikifungwa au kompyuta izimwe, zamu inayoendelea inahifadhiwa na kuendelea mara inapofunguliwa.
 >
-> **Msaidizi wa ZamuVault:** Bonyeza Msaada (au F1) na uulize lolote kuhusu ZamuVault. Msaidizi anajibu kwa Kiswahili au Kiingereza kulingana na hali halisi ya kompyuta, na anakupeleka ukurasa husika.
+> **Usalama wa Windows:** Wakati wa zamu, ZamuVault inaangalia mipangilio kama firewall, kinga ya virusi na Remote Desktop, na inakujulisha ikibadilika. Haibadilishi mpangilio wowote yenyewe.
+>
+> **Jina na kumbukumbu za zamu:** Unaweza kuandika jina la anayeshika zamu. Matukio ya zamu yanahifadhiwa na saa zake, kwenye kompyuta hiyo tu.
+>
+> **Msaidizi wa ZamuVault:** Bofya roboti mdogo chini kulia (au F1) na uulize kuhusu ZamuVault. Anajibu kwa Kiswahili au Kiingereza kulingana na hali ya kompyuta, na anashauri hatua inayofuata.
 >
 > **Sasisho kwa mbofyo mmoja:** Toleo jipya likitoka, kitufe cha Sasisha kinaonekana juu kulia. Zamu inayoendelea haipotei.
 >
@@ -168,7 +198,9 @@ folder.
 
 **Vipengele (features, one per line, ≤ 200 herufi):**
 - Fuatilia faili mpya kwenye folda ulizochagua wakati wa zamu
-- Orodha ya programu mpya zilizosakinishwa
+- Orodha ya programu mpya zilizosakinishwa au kuondolewa
+- Arifa mipangilio ya usalama ya Windows ikibadilika
+- Jina la anayeshika zamu na kumbukumbu za matukio
 - Onyo la akaunti zinazoingia kwenye Chrome na Edge bila kusoma manenosiri
 - Kitufe cha Toka: mtoe mtumiaji kwenye Google au Microsoft moja kwa moja
 - Kujifunga kiotomatiki kwa muda usio na matumizi
@@ -198,7 +230,11 @@ folder.
 >
 > **Shifts survive restarts:** Even if ZamuVault closes or the computer restarts, the running shift is saved and continues when the app opens again.
 >
-> **ZamuVault Assistant:** Press Help (or F1) and ask anything about ZamuVault. The assistant answers in Swahili or English using the live state of the PC, and takes you to the right page.
+> **Windows safety:** During a shift ZamuVault watches settings such as the firewall, virus protection and Remote Desktop, and tells you when one changes. It never changes a setting itself.
+>
+> **Names and records:** You can type who holds the shift. The events of a shift are kept with their times, on that computer only.
+>
+> **ZamuVault Assistant:** Select the small robot at the bottom right (or press F1) and ask about ZamuVault. It answers in Swahili or English using the live state of the PC, and advises the next step.
 >
 > **One-click updates:** When a new version is out, an Update button appears at the top right. A running shift is kept.
 >
@@ -208,7 +244,9 @@ folder.
 
 **Features:**
 - Track new files in the folders you choose during a shift
-- List newly installed apps
+- List newly installed and uninstalled apps
+- Alerts when a Windows safety setting changes
+- The name of the shift holder and a record of events
 - Alerts for accounts signed in to Chrome and Edge, never passwords
 - Sign out button: sign a person out of Google or Microsoft in one click
 - Auto-lock after idle time with a warning
@@ -223,9 +261,7 @@ folder.
 ## 7. Other listing fields
 
 - **Category:** Business (or Utilities & tools if Business is not offered for your account).
-- **Support URL / Privacy policy URL:** required for many accounts. Host a short page that states:
-  "ZamuVault stores all settings, shift history and reports only on the local computer in
-  `%APPDATA%\\ZamuVault`. It does not send data to any server." Include a contact e-mail.
+- **Support URL / Privacy policy URL:** host the text of `project-notes/PRIVACY.md`.
 - **Age rating:** complete the questionnaire (no user-generated content, no ads, no purchases).
 - **Pricing:** Free. No in-app purchases, no add-ons.
 - **System requirements:** Windows 10 version 1809 (build 17763) or later, Windows 11, x64.

@@ -14,7 +14,7 @@ interface ProtectionPanelProps {
   busy: boolean;
 }
 
-const TIMEOUT_PRESETS = [1, 2, 5, 10, 15, 30];
+export const TIMEOUT_PRESETS = [1, 2, 5, 10, 15, 30];
 
 export function ProtectionPanel({
   dict,

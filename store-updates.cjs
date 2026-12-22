@@ -72,7 +72,8 @@ function createStoreUpdater({ helperPath, currentVersion, supported, getWindowHa
   async function check() {
     if (!supported) return snapshot;
     if (running) return running;
-    if (['downloading', 'installing', 'restarting'].includes(snapshot.phase)) return snapshot;
+    // An update that is already offered stays on screen; asking again would make its button blink.
+    if (['available', 'downloading', 'installing', 'restarting'].includes(snapshot.phase)) return snapshot;
     set({ phase: 'checking', errorCode: null });
     running = runHelper(['check']).then(message => {
       const checkedAt = new Date().toISOString();
@@ -89,6 +90,18 @@ function createStoreUpdater({ helperPath, currentVersion, supported, getWindowHa
       return set({ phase: 'upToDate', latestVersion: null, mandatory: false, checkedAt });
     }).finally(() => { running = null; });
     return running;
+  }
+
+  // A quiet check when the last one is older than maxAgeMs: used when the window opens or gets
+  // focus, after sleep and on a timer, so a new Store version shows up soon without opening Settings.
+  // It does nothing while an update is already offered or running, or while a check is under way.
+  async function checkIfStale(maxAgeMs, now = Date.now()) {
+    if (!supported || running) return snapshot;
+    if (!['idle', 'upToDate', 'error'].includes(snapshot.phase)) return snapshot;
+    if (snapshot.phase === 'error' && snapshot.latestVersion) return snapshot;
+    const last = snapshot.checkedAt ? Date.parse(snapshot.checkedAt) : NaN;
+    if (Number.isFinite(last) && now - last < maxAgeMs) return snapshot;
+    return check();
   }
 
   async function install() {
@@ -117,6 +130,7 @@ function createStoreUpdater({ helperPath, currentVersion, supported, getWindowHa
   return {
     getSnapshot: () => snapshot,
     check,
+    checkIfStale,
     install,
   };
 }

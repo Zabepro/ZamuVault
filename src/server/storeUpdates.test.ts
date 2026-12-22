@@ -3,7 +3,6 @@ import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
-import { updateStep } from '../shared/updates';
 
 const require = createRequire(import.meta.url);
 const { createStoreShortcut, createStoreStartup, createStoreUpdater } = require('../../store-updates.cjs');
@@ -55,6 +54,22 @@ test('no update means up to date, and offline errors are recognised', async () =
   assert.equal(result.errorCode, 'offline');
 });
 
+test('a quiet check runs only when the last one is old and nothing is offered yet', async () => {
+  const none = updater({ check: [{ type: 'check', count: 0, version: '' }] });
+  await none.instance.checkIfStale(20 * 60 * 1000);
+  assert.equal(none.calls.length, 1, 'the first quiet check always runs');
+  await none.instance.checkIfStale(20 * 60 * 1000);
+  assert.equal(none.calls.length, 1, 'a recent check is not repeated');
+  await none.instance.checkIfStale(20 * 60 * 1000, Date.now() + 21 * 60 * 1000);
+  assert.equal(none.calls.length, 2, 'an old check runs again');
+
+  const offered = updater({ check: [{ type: 'check', count: 1, version: '2.0.3' }] });
+  await offered.instance.check();
+  const result = await offered.instance.checkIfStale(0, Date.now() + 60 * 60 * 1000);
+  assert.equal(result.phase, 'available');
+  assert.equal(offered.calls.length, 1, 'an offered update stays on screen without new checks');
+});
+
 test('install follows the Store progress and ends in a restart', async () => {
   const { instance, calls, phases } = updater({
     check: [{ type: 'check', count: 1, version: '2.0.1' }],
@@ -83,17 +98,19 @@ test('a cancelled Store dialog returns to the available state', async () => {
   assert.equal(result.errorCode, 'canceled');
 });
 
+test('an offered update stays offered when the Store would be asked again', async () => {
+  const { instance, calls } = updater({ check: [{ type: 'check', count: 1, version: '2.0.0', mandatory: false }] });
+  await instance.check();
+  const asked = calls.length;
+  assert.equal((await instance.check()).phase, 'available');
+  assert.equal(calls.length, asked);
+});
+
 test('outside a Store install nothing runs', async () => {
   const { instance, calls } = updater({}, false);
   const result = await instance.check();
   assert.equal(result.errorCode, 'notSupported');
   assert.equal(calls.length, 0);
-});
-
-test('the progress is split into a download and an install step', () => {
-  assert.deepEqual(updateStep(0.4), { step: 'download', percent: 50 });
-  assert.deepEqual(updateStep(0.9), { step: 'install', percent: 50 });
-  assert.deepEqual(updateStep(2), { step: 'install', percent: 100 });
 });
 
 test('store startup: reads the Windows startup task once and switches it through the helper', () => {

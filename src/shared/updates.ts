@@ -38,10 +38,3 @@ export interface DesktopUpdateStatus extends UpdateSnapshot {
   /** Set on the first launch after an update, so the interface can show what is new. */
   updatedFrom: string | null;
 }
-
-/** The Store reports one number for the whole operation; this splits it into the two visible steps. */
-export function updateStep(progress: number): { step: 'download' | 'install'; percent: number } {
-  const value = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
-  if (value < 0.8) return { step: 'download', percent: Math.round((value / 0.8) * 100) };
-  return { step: 'install', percent: Math.round(((value - 0.8) / 0.2) * 100) };
-}

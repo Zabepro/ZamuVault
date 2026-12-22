@@ -4,6 +4,88 @@ All notable changes to ZamuVault are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.0.4] - 2026-12-22
+
+### Security
+- **Past shifts need the owner PIN.** When a PIN is set, the shift history, its activity records, the
+  names of earlier shift holders and the settings backup open only with it. They lock again after five
+  minutes, when Reports is left, when a shift starts or ends, and when Windows locks. The local service
+  itself holds the data back, not only the page. Without a PIN, Reports says that anyone can see them.
+- **The Assistant starts fresh at every shift change**, so nobody sees the questions of the person before.
+
+### Fixed
+- The activity record of a finished shift opened empty although its events were saved.
+
+## [2.0.3] - 2026-12-22
+
+### Changed
+- **Updates show up sooner.** ZamuVault now checks the Microsoft Store quietly when its window is
+  opened or focused, after sleep or unlock (at most every 20 minutes) and at least once an hour,
+  instead of only at launch and every six hours. A new version shows the update button by itself.
+- **Browsers show the profile that is really open.** ZamuVault used to list every profile that had
+  ever signed in as soon as the browser was open. It now reads which profile each window belongs to.
+  Only profiles opened during the shift wait for review; the others are listed on request.
+- **Sign out** is a short guide that shows one step at a time, ends with a check that the account is
+  gone, and works on the whole profile. The Browsers page has one row per profile with its accounts.
+  Edge now uses the Microsoft page that confirms the sign-out; the old one stayed empty.
+- **A new printed report** with a preview, a choice of parts, page numbers, browsers used in the
+  shift and handover signatures.
+
+- **A new look.** A branded sidebar, key numbers at the top of Apps and Reports, folder
+  tiles that filter the Review list, one card for browser status, and Settings that show one section
+  at a time. The handover score on Home now counts the same checks as the list below it.
+
+- **One button for updates.** A cloud appears when an update is ready. One press starts it, and the button
+  itself becomes a disc that fills up until the new version is in. The side panel is gone; **Settings →
+  App updates** has the details.
+
+- **The auto-lock countdown** is a full-screen clock. The number, the hand and the tick now move at the
+  same instant, one mark for each second, and the sound can be switched off.
+
+- **A new Assistant.** A small character stands at the bottom right of the window instead of the Help
+  button. Its eyes follow the cursor. It can be picked up, and it always goes home by itself: down with a
+  parachute, or back from the side with its rocket. The chat is simpler: a greeting, the question box, and
+  short answers with **More** for the details.
+- **An Assistant that knows the idea of ZamuVault.** It explains how the whole system works, who it is for
+  and how it differs from an antivirus, and it advises the next step from the state of the computer. It
+  understands small typing mistakes, two questions in one message, and "more", "take me there" and "in
+  English" after an answer. A question that is not about ZamuVault gets a kind reply that says where to
+  find help.
+- **What's new after an update** is a small window with three short lines.
+- **A longer auto-lock time during a shift needs the owner PIN.** A shorter one stays free.
+
+### Added
+- **Who holds the shift.** Starting a shift asks for a name (optional). It is shown during the shift, in
+  the history, the activity record, the CSV and the printed report, and stays on this computer.
+- **A first start in steps.** One question on each page (language and look, terms, folders, auto-lock, PIN,
+  opening with Windows) with Back and Continue. A last page lists the answers, each with **Change**;
+  nothing is saved and ZamuVault does not open before it is confirmed.
+- **Owner PIN** is now also needed to stop ZamuVault from opening with Windows.
+- **Clear notifications**, one at a time or all together. Files and apps are not touched.
+- **Save PDF** for the shift report, without going through the print dialog.
+- **Files saved while ZamuVault was closed** during a shift are marked "While closed", share one
+  notification, and the report says when ZamuVault was not running.
+- **Files saved between two shifts** (up to 24 hours apart) are shown in the next shift, marked
+  "Before this shift".
+- **The usual folders are watched from the start**: Downloads, Desktop, Documents, Pictures, Videos
+  and Music. An update turns them on once for existing installs; Downloads stays off if the owner had
+  turned it off. New files show up within about two seconds.
+- **Windows safety settings.** During a shift ZamuVault compares the firewall, virus protection, Tamper Protection, UAC,
+  Remote Desktop, startup programs, proxy, DNS, hosts file and default browser with how they were at
+  the start, reports changes, and marks what is unsafe. It never changes a setting itself.
+  Firewalls from other makers, office policies and UAC set to "Never notify" are recognised.
+- **Uninstalled apps** are reported, not only new ones.
+- **Activity record.** Every event of a shift is kept with its time (files, apps, settings, browsers,
+  accounts, locks, sleep, wrong PIN). It has filters, is kept for past shifts, and is part of the
+  printed report and the CSV. Names and times only.
+
+### Fixed
+- **Files that are already gone leave the review list.** A file deleted or moved outside ZamuVault
+  stayed in the list, could not be removed, and stopped **End shift** when pending files were to be
+  deleted. It is now marked as removed within a few seconds, and removing it succeeds.
+- A file restored from the Recycle Bin during a shift waits for review again.
+- The remove dialog closes after a failure, so the error message can be read.
+
 ## [2.0.2] - 2026-12-20
 
 Version 2.0.1 was never published; its changes ship here as 2.0.2. The publisher name in the

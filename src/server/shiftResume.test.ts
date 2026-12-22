@@ -19,7 +19,7 @@ async function open(directory: string, watched: string) {
     startupEnabled: () => false,
     onWarning: () => {},
     notify: () => {},
-    readInstalledApps: async () => [],
+    readSystemSettings: async () => null, readInstalledApps: async () => [],
   });
   const http = (endpoint: string, body?: object) => fetch(local.url + endpoint, {
     method: body ? 'POST' : 'GET',

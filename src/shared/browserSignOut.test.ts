@@ -10,7 +10,7 @@ import {
 
 test('sign-out opens only the official provider pages, or a window of the profile', () => {
   assert.equal(browserProfileTarget('chrome', 'web'), 'https://accounts.google.com/Logout');
-  assert.equal(browserProfileTarget('edge', 'web'), 'https://login.live.com/logout.srf');
+  assert.equal(browserProfileTarget('edge', 'web'), 'https://login.microsoftonline.com/common/oauth2/v2.0/logout');
   for (const browser of ['chrome', 'edge'] as const) {
     assert.equal(browserProfileTarget(browser, 'clear'), null);
     assert.equal(browserProfileTarget(browser, 'account'), null);

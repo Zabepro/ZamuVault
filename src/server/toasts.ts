@@ -7,7 +7,8 @@
  *
  * Bundled into dist/server.cjs and used by electron-main.cjs, which shows the toast.
  */
-import type { Language, NotificationItem } from '../shared/types';
+import { DICTIONARIES } from '../shared/i18n';
+import type { Language, NotificationItem, SettingId } from '../shared/types';
 
 const TOAST_TEXT = {
   sw: {
@@ -15,7 +16,12 @@ const TOAST_TEXT = {
     newFolder: 'Folda mpya kwenye {folder}',
     newInstaller: 'Kisakinishi kimehifadhiwa kwenye {folder}',
     newApp: 'Programu mpya imesakinishwa',
+    appUninstalled: 'Programu imeondolewa kwenye Windows',
+    settingChanged: 'Mpangilio wa Windows umebadilika',
     browserAccount: 'Akaunti imeingia kwenye {browser}',
+    whileClosed: 'Zilihifadhiwa ZamuVault ikiwa imezimwa',
+    betweenShifts: 'Zilihifadhiwa kabla ya zamu hii',
+    files: 'Faili {n}',
     summary: 'Matukio {n} mapya katika zamu',
     summaryBody: 'Faili: {files} · Programu: {apps} · Akaunti: {accounts}. Bofya kukagua.',
   },
@@ -24,7 +30,12 @@ const TOAST_TEXT = {
     newFolder: 'New folder in {folder}',
     newInstaller: 'Installer saved in {folder}',
     newApp: 'New app installed',
+    appUninstalled: 'App uninstalled from Windows',
+    settingChanged: 'A Windows setting changed',
     browserAccount: 'Account signed in to {browser}',
+    whileClosed: 'Saved while ZamuVault was closed',
+    betweenShifts: 'Saved before this shift',
+    files: '{n} files',
     summary: '{n} new events in this shift',
     summaryBody: 'Files: {files} · Apps: {apps} · Accounts: {accounts}. Click to review.',
   },
@@ -49,7 +60,13 @@ function single(item: NotificationItem, text: ToastText): { title: string; body:
     case 'newFolder': return { title: fill(text.newFolder, { folder: item.detail }), body: item.subject };
     case 'newInstaller': return { title: fill(text.newInstaller, { folder: item.detail }), body: item.subject };
     case 'newApp': return { title: text.newApp, body: item.subject };
+    case 'appUninstalled': return { title: text.appUninstalled, body: item.subject };
+    case 'settingChanged':
+      return { title: text.settingChanged, body: DICTIONARIES[text === TOAST_TEXT.en ? 'en' : 'sw'].system.names[item.subject as SettingId] ?? item.subject };
     case 'browserAccount': return { title: fill(text.browserAccount, { browser: item.subject }), body: item.detail };
+    case 'whileClosed':
+    case 'betweenShifts':
+      return { title: text[item.titleKey], body: (item.count ?? 1) > 1 ? fill(text.files, { n: item.count! }) : item.subject };
     default: return null; // Older kinds (browser opened/activity) are no longer shown as toasts.
   }
 }

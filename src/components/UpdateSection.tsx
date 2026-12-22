@@ -1,27 +1,40 @@
-import { ChevronRight, CloudDownload, CircleCheck, LoaderCircle, RefreshCw, Sparkles, Store, TriangleAlert } from 'lucide-react';
+import { CloudDownload, CircleCheck, LoaderCircle, RefreshCw, Sparkles, Store, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { updateIsActive, updaterBridge, useUpdateStatus } from '../client/updates';
 import type { Dictionary } from '../shared/i18n';
 import { releaseNoteFor } from '../shared/releaseNotes';
 import type { Language } from '../shared/types';
-import { checkedAtText, updateErrorText } from './UpdateDrawer';
+import type { DesktopUpdateStatus } from '../shared/updates';
 import { WhatsNewModal } from './WhatsNewModal';
 import { fill } from './ui';
 
+function checkedAtText(status: DesktopUpdateStatus | null, dict: Dictionary, lang: Language): string {
+  if (!status?.checkedAt) return dict.updates.neverChecked;
+  const time = new Date(status.checkedAt).toLocaleString(lang === 'sw' ? 'sw-TZ' : 'en-GB', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+  return fill(dict.updates.checkedAt, { time });
+}
+
+export function updateErrorText(status: DesktopUpdateStatus, dict: Dictionary): string {
+  const s = dict.updates;
+  if (status.errorCode === 'offline') return s.errorOffline;
+  if (status.errorCode === 'installFailed') return s.errorInstall;
+  return s.errorStore;
+}
+
 /**
  * The update card in Settings: installed version, where updates come from, and one clear action.
- * The update itself always runs in the side panel, so this card only opens it.
+ * It starts the same update as the button in the top bar, which shows the progress.
  */
 export function UpdateSection({
   dict,
   lang,
   version,
-  onOpenUpdates,
 }: {
   dict: Dictionary;
   lang: Language;
   version: string;
-  onOpenUpdates: () => void;
 }) {
   const status = useUpdateStatus();
   const [showNotes, setShowNotes] = useState(false);
@@ -31,10 +44,7 @@ export function UpdateSection({
   const active = updateIsActive(status);
   const checking = status?.phase === 'checking';
 
-  const checkNow = async () => {
-    const result = await updaterBridge.check();
-    if (result && (result.phase === 'available' || result.phase === 'error')) onOpenUpdates();
-  };
+  const canInstall = status?.phase === 'available' || (status?.phase === 'error' && Boolean(status.latestVersion));
 
   const statusLine: { icon: typeof Store; tone: string; title: string; desc: string; spin?: boolean } = (() => {
     if (!supported) return { icon: Store, tone: 'neutral', title: s.channelValue, desc: s.notSupportedDesc };
@@ -45,7 +55,7 @@ export function UpdateSection({
         : status?.phase === 'restarting'
           ? s.restartingTitle
           : status?.phase === 'installing' ? s.installingTitle : s.downloadingTitle;
-      return { icon: CloudDownload, tone: 'accent', title, desc: s.availableDesc };
+      return { icon: CloudDownload, tone: 'accent', title, desc: status?.phase !== 'available' ? s.shiftNote : status.errorCode === 'canceled' ? s.canceledMsg : s.availableDesc };
     }
     if (status?.phase === 'error') {
       return { icon: TriangleAlert, tone: 'danger', title: s.errorTitle, desc: updateErrorText(status, dict) };
@@ -92,19 +102,21 @@ export function UpdateSection({
               <p className="text-[13px] leading-relaxed text-ink-3">{statusLine.desc}</p>
             </div>
           </div>
-          {supported && (
-            active || status?.phase === 'error' ? (
-              <button type="button" className="zv-btn-primary zv-sm shrink-0" onClick={onOpenUpdates}>
-                {status?.phase === 'available' ? s.updateBtn : s.drawerTitle}
-                <ChevronRight size={15} aria-hidden="true" />
-              </button>
-            ) : (
-              <button type="button" className="zv-btn zv-sm shrink-0" disabled={checking} onClick={() => void checkNow()}>
-                <RefreshCw size={15} className={checking ? 'animate-spin' : undefined} aria-hidden="true" />
-                {checking ? s.checkingBtn : s.checkBtn}
-              </button>
-            )
-          )}
+          {supported && (canInstall ? (
+            <button type="button" className="zv-btn-primary zv-sm shrink-0" onClick={() => void updaterBridge.install()}>
+              <CloudDownload size={15} aria-hidden="true" />
+              {status?.phase === 'error' ? s.retryBtn : s.updateBtn}
+            </button>
+          ) : active ? (
+            <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-accent-ink">
+              {Math.round((status?.phase === 'restarting' ? 1 : status?.progress ?? 0) * 100)}%
+            </span>
+          ) : (
+            <button type="button" className="zv-btn zv-sm shrink-0" disabled={checking} onClick={() => void updaterBridge.check()}>
+              <RefreshCw size={15} className={checking ? 'animate-spin' : undefined} aria-hidden="true" />
+              {checking ? s.checkingBtn : status?.phase === 'error' ? s.retryBtn : s.checkBtn}
+            </button>
+          ))}
         </div>
 
         {note && (

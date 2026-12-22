@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('zamudeskDesktop', Object.freeze({
   getAppearance: () => ipcRenderer.sendSync('zamudesk:appearance:get'),
   saveAppearance: value => ipcRenderer.send('zamudesk:appearance:set', value),
   saveTextFile: (defaultName, content, kind) => ipcRenderer.invoke('zamudesk:file:save-text', defaultName, content, kind),
+  saveReportPdf: defaultName => ipcRenderer.invoke('zamudesk:report:save-pdf', defaultName),
   openTextFile: kind => ipcRenderer.invoke('zamudesk:file:open-text', kind),
   getUpdateStatus: () => ipcRenderer.invoke('zamudesk:update:status'),
   checkForUpdates: () => ipcRenderer.invoke('zamudesk:update:check'),

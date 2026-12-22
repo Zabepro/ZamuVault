@@ -19,7 +19,6 @@ interface TopBarProps {
   onStartShift: () => void;
   onOpenCleanWizard: () => void;
   onLockNow: () => void;
-  onOpenUpdates: () => void;
   busy: boolean;
 }
 
@@ -38,7 +37,6 @@ export function TopBar({
   onStartShift,
   onOpenCleanWizard,
   onLockNow,
-  onOpenUpdates,
   busy,
 }: TopBarProps) {
   const themeLabel = resolvedTheme === 'dark' ? dict.ui.themeToLight : dict.ui.themeToDark;
@@ -52,7 +50,7 @@ export function TopBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <UpdateButton dict={dict} onOpen={onOpenUpdates} />
+        <UpdateButton dict={dict} />
 
         <div className="zv-seg" role="group" aria-label={dict.languageLabel}>
           {(['sw', 'en'] as const).map((code) => (

@@ -1,17 +1,18 @@
 import {
   AppWindow,
   ArrowRight,
-  CircleAlert,
+  CircleDashed,
   CircleCheck,
   ClipboardCheck,
   EyeOff,
   FolderSearch,
   Globe,
   History,
-  Inbox,
   Play,
   RefreshCw,
+  ScrollText,
   Shield,
+  ShieldCheck,
   Snowflake,
   Sparkles,
   TimerReset,
@@ -22,14 +23,14 @@ import {
   computeAppCounts,
   computeShiftCounts,
   formatElapsed,
-  formatRelativeTime,
 } from '../shared/format';
 import type { Dictionary } from '../shared/i18n';
-import { describeNotification } from '../shared/notifications';
+import { handoverReadiness } from '../shared/readiness';
 import { isHolidaySeason } from '../shared/seasonal';
-import type { Language, NavSection, NotificationItem, ProtectionConfig, ShiftSessionState } from '../shared/types';
+import { pendingSettings } from '../shared/systemSettings';
+import type { Language, NavSection, ProtectionConfig, ShiftSessionState } from '../shared/types';
+import { ActivityTimeline } from './ActivityTimeline';
 import { HeroArt, type HeroMood } from './HeroArt';
-import { NotificationIcon } from './NotificationCenterDrawer';
 import { ProtectionPanel } from './ProtectionPanel';
 import { EmptyState, SectionHeader, fill } from './ui';
 
@@ -43,8 +44,9 @@ interface OverviewPanelProps {
   onOpenCleanWizard: () => void;
   onScanNow: () => void;
   onEnableDownloads?: () => void;
-  onSelectNotification: (item: NotificationItem) => void;
-  onOpenNotifications: () => void;
+  /** Opens the full activity record in Reports. */
+  onOpenRecord: () => void;
+  onOpenFolders: () => void;
   busy: boolean;
 }
 
@@ -103,7 +105,7 @@ interface CheckItem {
   action?: { label: string; onClick: () => void; primary?: boolean };
 }
 
-const RECENT_LIMIT = 8;
+const RECENT_LIMIT = 10;
 
 const HOLIDAY_SNOWFLAKES = [
   { left: 6, top: 7, size: 17, delay: -2.1, duration: 12, color: '#D8EAFF' },
@@ -151,8 +153,8 @@ export function OverviewPanel({
   onOpenCleanWizard,
   onScanNow,
   onEnableDownloads,
-  onSelectNotification,
-  onOpenNotifications,
+  onOpenRecord,
+  onOpenFolders,
   busy,
 }: OverviewPanelProps) {
   const [now, setNow] = useState(Date.now);
@@ -168,9 +170,14 @@ export function OverviewPanel({
 
   const fileCounts = computeShiftCounts(state.files);
   const appCounts = computeAppCounts(state.apps);
-  const waiting = fileCounts.pending + appCounts.pending;
-  const reviewable = fileCounts.total + appCounts.total;
-  const readiness = reviewable === 0 ? 1 : (reviewable - waiting) / reviewable;
+  const readiness = handoverReadiness(state);
+  const { waiting, checks } = readiness;
+  const changedSettings = pendingSettings(state.settings).length;
+  const waitingProfiles = new Set(
+    state.browsers.sessions
+      .filter((session) => session.status === 'detected')
+      .map((session) => `${session.browser}:${session.profileFolder}`),
+  ).size;
   const elapsed = state.startedAt ? (now - Date.parse(state.startedAt)) / 1000 : 0;
   const watched = state.watchedFolders.filter((folder) => folder.enabled && folder.exists);
   const openBrowsers = [
@@ -180,19 +187,21 @@ export function OverviewPanel({
 
   const statusTitle = !state.active
     ? dict.overview.statusStandby
-    : waiting === 0
+    : readiness.ready
       ? dict.overview.statusReady
-      : waiting === 1
+      : waiting === 0
+        ? dict.overview.statusAlmost
+        : waiting === 1
         ? dict.overview.statusWaitingOne
         : fill(dict.overview.statusWaitingMany, { n: waiting });
-  const statusDesc = !state.active ? dict.overview.startDesc : waiting > 0 ? t.heroWaitingDesc : t.heroReadyDesc;
+  const statusDesc = !state.active ? dict.overview.startDesc : readiness.ready ? t.heroReadyDesc : waiting > 0 ? t.heroWaitingDesc : dict.overview.almostDesc;
 
   const checklist: CheckItem[] = [
     {
       key: 'files',
       icon: FolderSearch,
       title: t.checkFilesTitle,
-      done: fileCounts.pending === 0,
+      done: checks.files,
       detail: fileCounts.pending === 0
         ? t.checkFilesDone
         : fileCounts.pending === 1 ? t.checkFilesOne : fill(t.checkFilesMany, { n: fileCounts.pending }),
@@ -202,53 +211,55 @@ export function OverviewPanel({
       key: 'apps',
       icon: AppWindow,
       title: t.checkAppsTitle,
-      done: appCounts.pending === 0,
+      done: checks.apps,
       detail: appCounts.pending === 0
         ? t.checkAppsDone
         : appCounts.pending === 1 ? t.checkAppsOne : fill(t.checkAppsMany, { n: appCounts.pending }),
       action: { label: dict.overview.reviewAction, onClick: () => onNavigate('apps'), primary: appCounts.pending > 0 },
     },
     {
+      key: 'settings',
+      icon: ShieldCheck,
+      title: dict.system.checkTitle,
+      done: checks.settings,
+      detail: changedSettings === 0
+        ? state.settings.some((setting) => setting.change) ? dict.system.checkReviewed : dict.system.checkDone
+        : changedSettings === 1 ? dict.system.checkOne : fill(dict.system.checkMany, { n: changedSettings }),
+      action: { label: dict.overview.reviewAction, onClick: () => onNavigate('apps'), primary: changedSettings > 0 },
+    },
+    {
       key: 'browsers',
       icon: Globe,
       title: t.checkBrowsersTitle,
-      done: openBrowsers.length === 0,
+      done: checks.browsers,
       detail: openBrowsers.length > 0
         ? fill(t.checkBrowsersOpen, { names: openBrowsers.join(lang === 'sw' ? ' na ' : ' and ') })
-        : dict.overview.browsersHintClosed,
-      action: { label: t.actionOpen, onClick: () => onNavigate('browsers') },
+        : waitingProfiles > 0
+          ? fill(dict.overview.browsersReview, { n: waitingProfiles })
+          : dict.overview.browsersHintClosed,
+      action: { label: t.actionOpen, onClick: () => onNavigate('browsers'), primary: !checks.browsers },
     },
     {
       key: 'folders',
       icon: FolderSearch,
       title: t.checkFoldersTitle,
-      done: watched.length > 0,
+      done: checks.folders,
       detail: watched.length === 0
         ? dict.overview.chipNoFolders
-        : watched.some((folder) => folder.systemFolder) ? dict.overview.downloadsWatching : dict.overview.foldersWatching,
+        : watched.length === 1
+          ? fill(dict.overview.foldersOne, { names: watched[0].label })
+          : fill(dict.overview.foldersCount, { n: watched.length, names: watched.map((folder) => folder.label).join(', ') }),
       action: watched.length > 0
-        ? undefined
+        ? { label: t.actionOpen, onClick: onOpenFolders }
         : onEnableDownloads
           ? { label: dict.files.enableDownloads, onClick: onEnableDownloads, primary: true }
-          : { label: dict.nav.settings, onClick: () => onNavigate('settings') },
-    },
-    {
-      key: 'lock',
-      icon: TimerReset,
-      title: t.checkLockTitle,
-      done: state.protection.enabled,
-      detail: state.protection.enabled
-        ? fill(dict.overview.chipLockAfter, { n: state.protection.idleTimeoutMinutes })
-        : dict.overview.chipLockOff,
-      action: state.protection.enabled
-        ? undefined
-        : { label: t.actionTurnOn, onClick: () => onUpdateProtection({ enabled: true }), primary: true },
+          : { label: dict.nav.settings, onClick: onOpenFolders },
     },
   ];
   const doneCount = checklist.filter((item) => item.done).length;
 
-  const recentEvents = state.notifications.slice(0, RECENT_LIMIT);
-  const mood: HeroMood = !state.active ? 'standby' : waiting > 0 ? 'waiting' : 'ready';
+  const recentEvents = state.activity.slice(0, RECENT_LIMIT);
+  const mood: HeroMood = !state.active ? 'standby' : readiness.ready ? 'ready' : 'waiting';
   const hour = new Date(now).getHours();
   const greeting = hour < 12 ? t.greetMorning : hour < 17 ? t.greetAfternoon : t.greetEvening;
   const pendingNote = (n: number) => (n > 0 ? fill(t.heroPendingSuffix, { n }) : undefined);
@@ -261,7 +272,7 @@ export function OverviewPanel({
       ]
     : [
         { label: t.heroStatLastShift, value: lastShiftLabel() },
-        { label: t.completedShifts, value: state.shiftHistory.length },
+        { label: t.completedShifts, value: state.completedShifts },
         { label: t.heroStatWatching, value: watched.length },
         {
           label: t.heroStatAutoLock,
@@ -269,6 +280,7 @@ export function OverviewPanel({
         },
       ];
   function lastShiftLabel() {
+    if (state.historyLocked && state.completedShifts > 0) return dict.history.lockedShort;
     const last = state.shiftHistory[0];
     return last ? new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(last.endedAt)) : t.heroNever;
   }
@@ -332,7 +344,7 @@ export function OverviewPanel({
             </div>
           </div>
           <div className="hidden @xl:block">
-            {state.active ? <ReadinessRing value={readiness} mood={mood} label={t.readinessShort} /> : <StandbyEmblem />}
+            {state.active ? <ReadinessRing value={readiness.value} mood={mood} label={t.readinessShort} /> : <StandbyEmblem />}
           </div>
         </div>
 
@@ -369,7 +381,7 @@ export function OverviewPanel({
               />
               <ul className="mt-5 zv-divider">
                 {checklist.map((item) => {
-                  const Mark = item.done ? CircleCheck : CircleAlert;
+                  const Mark = item.done ? CircleCheck : CircleDashed;
                   return (
                     <li key={item.key} className="flex items-center gap-3.5 py-3.5 first:pt-0 last:pb-0">
                       <Mark
@@ -408,64 +420,26 @@ export function OverviewPanel({
             />
           </div>
           <section aria-labelledby="home-activity" className="zv-card flex h-full flex-col overflow-hidden">
-              <div className="p-5 pb-3 sm:p-6 sm:pb-3">
-                <SectionHeader
-                  id="home-activity"
-                  title={t.activityTitle}
-                  description={state.active ? t.activityDesc : undefined}
-                />
-              </div>
-              {recentEvents.length > 0 ? (
-                <ol className="relative px-5 pb-4 sm:px-6">
-                  <span className="absolute top-3 bottom-7 left-[39px] w-px bg-line sm:left-[43px]" aria-hidden="true" />
-                  {recentEvents.map((item) => {
-                    const text = describeNotification(item, dict);
-                    return (
-                      <li key={item.id} className="relative">
-                        <button
-                          type="button"
-                          onClick={() => onSelectNotification(item)}
-                          className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-sunken"
-                        >
-                          <span className="relative z-10 shrink-0 rounded-lg bg-surface"><NotificationIcon item={item} size={30} /></span>
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-center justify-between gap-2">
-                              <span className="truncate text-xs text-ink-3">{text.title}</span>
-                              <span className="shrink-0 text-[11px] text-ink-3">{formatRelativeTime(item.createdAt, locale, now)}</span>
-                            </span>
-                            <span className="block truncate text-sm font-semibold text-ink" title={text.subject}>{text.subject}</span>
-                            {text.detail && <span className="block truncate text-xs text-ink-3">{text.detail}</span>}
-                          </span>
-                          {!item.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              ) : null}
-              {recentEvents.length > 0 && <div className="flex-1" aria-hidden="true" />}
-              {recentEvents.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={onOpenNotifications}
-                  className="flex items-center justify-center gap-1.5 border-t border-line bg-surface-2 px-5 py-3 text-sm font-semibold text-accent-ink transition-colors hover:bg-sunken"
-                >
-                  {t.viewNotifications}
-                  {state.notifications.length > recentEvents.length && (
-                    <span className="zv-badge font-mono">{state.notifications.length}</span>
-                  )}
-                  <ArrowRight size={15} aria-hidden="true" />
-                </button>
-              ) : (
-                <EmptyState
-                  icon={Inbox}
-                  title={state.active ? dict.overview.nothingWaiting : t.inactiveTitle}
-                  description={!state.active
-                    ? t.activityEmptyStandby
-                    : watched.length === 0 ? dict.files.noWatchedFoldersDesc : t.activityEmpty}
-                />
+            <div className="p-5 pb-3 sm:p-6 sm:pb-3">
+              <SectionHeader id="home-activity" icon={ScrollText} title={dict.records.title} description={dict.records.desc} />
+            </div>
+            {recentEvents.length > 0 ? (
+              <div className="flex-1 px-5 pb-4 sm:px-6"><ActivityTimeline dict={dict} lang={lang} entries={recentEvents} /></div>
+            ) : (
+              <div className="flex-1"><EmptyState icon={ScrollText} title={dict.records.empty} /></div>
+            )}
+            <button
+              type="button"
+              onClick={onOpenRecord}
+              className="flex items-center justify-center gap-1.5 border-t border-line bg-surface-2 px-5 py-3 text-sm font-semibold text-accent-ink transition-colors hover:bg-sunken"
+            >
+              {dict.records.viewAll}
+              {state.activityCount > recentEvents.length && (
+                <span className="zv-badge tabular-nums">{state.activityCount}</span>
               )}
-            </section>
+              <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          </section>
         </div>
       ) : (
         <>
@@ -486,6 +460,7 @@ export function OverviewPanel({
               ))}
             </ol>
           </section>
+          <div className="space-y-6">
           <ProtectionPanel
             dict={dict}
             protection={state.protection}
@@ -495,7 +470,6 @@ export function OverviewPanel({
             onUpdateProtection={onUpdateProtection}
             busy={busy}
           />
-          </div>
           {lastShift && (
             <section aria-labelledby="home-last-shift" className="zv-card p-5 sm:p-6">
               <SectionHeader
@@ -511,7 +485,7 @@ export function OverviewPanel({
                   </button>
                 }
               />
-              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm @3xl:grid-cols-4">
+              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 {[
                   [dict.history.keptLabel, lastShift.filesKept],
                   [dict.history.deletedLabel, lastShift.filesDeleted],
@@ -526,6 +500,8 @@ export function OverviewPanel({
               </dl>
             </section>
           )}
+          </div>
+          </div>
         </>
       )}
 

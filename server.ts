@@ -14,6 +14,8 @@ import {
   isSafeProfileFolder,
   type BrowserProfileAction,
 } from './src/shared/browserSignOut';
+import { ActivityLog } from './src/server/activityLog';
+import { SETTING_IDS, listChanges } from './src/shared/systemSettings';
 import { createPinAttemptGuard, hashOwnerPin, isValidPin, verifyOwnerPin } from './src/server/ownerPin';
 import {
   classifyInstallerExtension,
@@ -30,6 +32,9 @@ import {
 import {
   closeWindowsBrowser,
   disposeWindowsHelper,
+  readSystemSettings,
+  type OsInstalledAppSnapshot,
+  type SettingsSnapshot,
   inspectAllBrowsersActivity,
   resolveWindowsDownloads,
   scanInstalledAppsSnapshot,
@@ -38,8 +43,11 @@ import {
 export { resolveWindowsDownloads };
 export { createToastQueue, toastActions, toastFor } from './src/server/toasts';
 import type {
+  ClosedPeriod,
   ActionErrorCode,
   ActionResult,
+  ActivityEntry,
+  ActivityKind,
   BackgroundModeConfig,
   BrowserAccountSummary,
   BrowserKind,
@@ -49,9 +57,11 @@ import type {
   LockLogEntry,
   NotificationItem,
   ProtectionConfig,
+  SettingId,
   SettingsBackup,
   ShiftHistoryEntry,
   ShiftSessionState,
+  SystemSetting,
   TrustedItem,
   WatchedFolder,
 } from './src/shared/types';
@@ -73,6 +83,11 @@ interface DesktopHost {
   notify: (notification: NotificationItem) => void;
   readBrowserActivity?: typeof inspectAllBrowsersActivity;
   readInstalledApps?: typeof scanInstalledAppsSnapshot;
+  readSystemSettings?: typeof readSystemSettings;
+  /** Tests only: how long a program must be gone to count as uninstalled. */
+  uninstalledAfterMs?: number;
+  /** Opens the Windows page where a setting can be put back. */
+  openWindowsSetting?: (id: SettingId) => Promise<void>;
 }
 
 /** An action the service refuses or cannot finish; the interface shows its own text for the code. */
@@ -86,6 +101,16 @@ function failure(code: ActionErrorCode, error: string): ActionResult & { ok: fal
   return { ok: false, code, error };
 }
 
+/** Gives the window and other requests a turn when a scan has been busy for a moment. */
+function createPauser(): () => Promise<void> | undefined {
+  let since = performance.now();
+  return () => {
+    if (performance.now() - since < 12) return undefined;
+    return new Promise(resolve => setImmediate(() => { since = performance.now(); resolve(); }));
+  };
+}
+
+/** Every file below a folder. Links are not followed; hidden and package folders are left out. */
 function* folderFiles(root: string): Generator<string> {
   const pending = [root];
   while (pending.length > 0) {
@@ -94,13 +119,36 @@ function* folderFiles(root: string): Generator<string> {
     try { entries = fs.readdirSync(current, { withFileTypes: true }); }
     catch { continue; }
     for (const entry of entries) {
-      if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+      if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.isSymbolicLink()) continue;
       const filename = path.join(current, entry.name);
       if (entry.isDirectory()) pending.push(filename);
       else if (entry.isFile()) yield filename;
     }
   }
 }
+
+/** True when a file was created or changed after `since`. A time in the future is a wrong clock, not a new file. */
+function changedSince(stats: fs.Stats, since: number): boolean {
+  const limit = Date.now() + 300_000;
+  return [stats.birthtimeMs, stats.mtimeMs].some(time => time >= since && time <= limit);
+}
+
+/**
+ * The standard folders are watched from the start. When a version adds folders to them, they are
+ * switched on once for existing computers too; after that the owner's choice stands.
+ */
+const DEFAULT_FOLDERS_VERSION = 2;
+
+/** Folders that report their changes are read when they change, and all of them this often to be sure. */
+const FULL_SCAN_MS = 60_000;
+
+/** A program must be gone this long to count as uninstalled: an update removes it for a moment. */
+const UNINSTALLED_AFTER_MS = { 'windows-registry': 20_000, 'windows-appx': 150_000 };
+
+/** After a longer break the computer was simply used without shifts, and nothing from it is listed. */
+const BETWEEN_SHIFTS_MAX_MS = 24 * 3_600_000;
+/** How long the finished shifts stay readable after the owner PIN, if nothing closes them sooner. */
+const HISTORY_OPEN_MS = 5 * 60_000;
 
 /** Partial downloads and Windows/Office housekeeping files: never listed. */
 function isTemporaryFile(name: string): boolean {
@@ -117,7 +165,7 @@ function isQuietFile(name: string): boolean {
 /**
  * The real location of a watched folder, or null when the folder is a link or junction (not watched,
  * so a link cannot redirect scanning elsewhere). Node's plain realpath resolves links but keeps
- * Windows short names (C:\Users\MR_CHA~1), so it can be compared with the configured path; the
+ * Windows short names (C:\Users\JOHNSM~1), so it can be compared with the configured path; the
  * native realpath then gives the full long path used for scanning.
  */
 function watchedRoot(folderPath: string): string | null {
@@ -126,6 +174,16 @@ function watchedRoot(folderPath: string): string | null {
     return fs.realpathSync.native(folderPath);
   } catch {
     return null;
+  }
+}
+
+/** True only when Windows says the path does not exist; a file that cannot be read is not missing. */
+function isMissing(filename: string): boolean {
+  try {
+    fs.lstatSync(filename);
+    return false;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT';
   }
 }
 
@@ -149,6 +207,7 @@ class ShiftManager {
   private shiftId: string = crypto.randomUUID();
   private active = false;
   private operatorLabel = resolveWorkstationLabel();
+  private operatorName: string | undefined;
   private startedAt: string | null = null;
   private endedAt: string | null = null;
   private lockCountInShift = 0;
@@ -164,6 +223,21 @@ class ShiftManager {
   private baselineReady = true;
   private baselineFiles = new Map<string, string>();
   private baselineAppKeys = new Set<string>();
+  /** The programs present when the shift started, to notice one that is uninstalled. */
+  private baselineApps = new Map<string, OsInstalledAppSnapshot>();
+  private missingApps = new Map<string, number>();
+  private settings: SettingsSnapshot = new Map();
+  private baselineSettings: SettingsSnapshot | null = null;
+  private settingChanges = new Map<SettingId, { at: string; status: 'pending' | 'reviewed' }>();
+  private settingsInFlight: Promise<void> | null = null;
+  private settingsTimer: NodeJS.Timeout | null = null;
+  private readonly activity: ActivityLog;
+  private openProfileNames = new Map<string, string>();
+  /** Folders that changed since they were last read, and folders with a file that is still being written. */
+  private changedFolders = new Set<string>();
+  private unsettledFolders = new Set<string>();
+  private lastFullScan = 0;
+  private scanInFlight: Promise<void> | null = null;
 
   private filesMap = new Map<string, DetectedFile>();
   private appsMap = new Map<string, DetectedApp>();
@@ -185,6 +259,8 @@ class ShiftManager {
 
   private browserAutoDetect = false;
   private ownerPin: OwnerPinRecord | null = null;
+  /** With an owner PIN, finished shifts can be read until this time only. */
+  private historyOpenUntil = 0;
   private readonly pinGuard = createPinAttemptGuard();
   private clearedBrowserSessionIds = new Set<string>();
   private cachedBrowsers: BrowserMonitorState = {
@@ -208,6 +284,11 @@ class ShiftManager {
   private browserTimer: NodeJS.Timeout | null = null;
   private locking = false;
   private warningShown = false;
+  private openedBrowserSessionIds = new Set<string>();
+  private closing = false;
+  private closedPeriods: ClosedPeriod[] = [];
+  /** The last stretch this shift did not watch, in ms: files saved in it are marked. */
+  private gap: { kind: 'closed' | 'between'; from: number; to: number } | null = null;
   private fileStability = new Map<string, { fingerprint: string; since: number }>();
   private scanQueued: NodeJS.Timeout | null = null;
   private readonly shiftFile: string;
@@ -216,14 +297,19 @@ class ShiftManager {
 
   constructor(private readonly host: DesktopHost) {
     const config = readConfig(host.configFile);
+    this.activity = new ActivityLog(host.configFile);
     const folders = [...(config.watchedFolders ?? host.knownFolders)];
+    const newDefaults = (config.foldersVersion ?? 1) < DEFAULT_FOLDERS_VERSION;
     for (const systemFolder of host.knownFolders.filter(folder => folder.systemFolder)) {
       const index = folders.findIndex(folder =>
         folder.id === systemFolder.id || path.relative(folder.path, systemFolder.path) === '');
       if (index === -1) {
-        folders.unshift(systemFolder);
+        if (systemFolder.id === 'win-downloads') folders.unshift(systemFolder);
+        else folders.push(systemFolder);
       } else {
-        folders[index] = { ...systemFolder, enabled: folders[index].enabled };
+        // Downloads was on from the first version, so there "off" was the owner's choice.
+        const enabled = folders[index].enabled || (newDefaults && systemFolder.id !== 'win-downloads');
+        folders[index] = { ...systemFolder, enabled };
       }
     }
     this.watchedFolders = folders
@@ -244,6 +330,7 @@ class ShiftManager {
       trayModeActive: host.launchedInTray,
       windowsStartupSupported: true,
     };
+    if (newDefaults && config.watchedFolders) this.saveConfig();
     this.shiftFile = shiftFileFor(host.configFile);
     const stored = readActiveShift(this.shiftFile);
     // A shift file that cannot be read is left in place for inspection; the next shift replaces it.
@@ -251,9 +338,7 @@ class ShiftManager {
     this.refreshWatchers();
 
     this.scanTimer = setInterval(() => {
-      if (this.active) {
-        this.scanEnabledFolders();
-      }
+      if (this.active) void this.scanFolders(false).catch(console.error);
       this.persistShift();
     }, 2000);
 
@@ -264,20 +349,41 @@ class ShiftManager {
     this.monitorTimer = setInterval(() => {
       if (this.active) void this.refreshAppMonitor().catch(console.error);
     }, 5000);
+    this.settingsTimer = setInterval(() => {
+      if (this.active) void this.refreshSettings().catch(console.error);
+    }, 15_000);
     this.browserTimer = setInterval(() => {
       if (this.browserAutoDetect) void this.refreshBrowserMonitor().catch(console.error);
     }, 3000);
     if (this.browserAutoDetect) void this.refreshBrowserMonitor().catch(console.error);
-    if (this.active) void this.refreshAppMonitor().catch(console.error);
+    if (this.active) {
+      void this.refreshAppMonitor().catch(console.error);
+      void this.refreshSettings().catch(console.error);
+    }
+  }
+
+  /** Adds a line to the record of the running shift. */
+  private record(kind: ActivityKind, subject = '', detail = '', at?: Date): void {
+    if (this.active) this.activity.add(this.shiftId, kind, subject, detail, at);
+  }
+
+  public shiftActivity(shiftId: string): ActivityEntry[] {
+    return this.activity.read(shiftId);
+  }
+
+  public recordPower(kind: 'computerSlept' | 'computerWoke'): void {
+    this.record(kind);
   }
 
   public dispose(): void {
+    this.closing = true;
     this.persistShift();
     for (const watcher of this.watchers.values()) watcher.close();
     if (this.scanQueued) clearTimeout(this.scanQueued);
     if (this.scanTimer) clearInterval(this.scanTimer);
     if (this.idleTimer) clearInterval(this.idleTimer);
     if (this.monitorTimer) clearInterval(this.monitorTimer);
+    if (this.settingsTimer) clearInterval(this.settingsTimer);
     if (this.browserTimer) clearInterval(this.browserTimer);
     disposeWindowsHelper();
   }
@@ -288,6 +394,7 @@ class ShiftManager {
       version: 1,
       shiftId: this.shiftId,
       operatorLabel: this.operatorLabel,
+      operatorName: this.operatorName,
       startedAt: this.startedAt,
       lockCount: this.lockCountInShift,
       files: [...this.filesMap.values()],
@@ -296,13 +403,21 @@ class ShiftManager {
       notifiedKeys: [...this.notifiedKeys],
       folderNotices: [...this.folderNotices].map(([key, notice]) => [key, notice.id]),
       baselineAppKeys: this.appBaselineReady ? [...this.baselineAppKeys] : null,
+      baselineApps: this.appBaselineReady ? [...this.baselineApps.values()] : null,
+      baselineSettings: this.baselineSettings ? [...this.baselineSettings] : null,
+      settingChanges: [...this.settingChanges],
       baselineBrowserIds: this.browserBaselineReady ? [...this.baselineBrowserIds] : null,
       clearedBrowserSessionIds: [...this.clearedBrowserSessionIds],
+      openedBrowserSessionIds: [...this.openedBrowserSessionIds],
+      // Whole minutes, so the file is not rewritten every 2 s only to say that ZamuVault still runs.
+      lastAliveAt: new Date(this.closing ? Date.now() : Math.floor(Date.now() / 60_000) * 60_000).toISOString(),
+      closedPeriods: this.closedPeriods,
     };
   }
 
   /** Writes the running shift to disk when it changed (checked every 2 s, and on close). */
   private persistShift(): void {
+    this.activity.save();
     const shift = this.storedShift();
     const text = shift ? JSON.stringify(shift) : '';
     if (text === this.savedShift) return;
@@ -323,6 +438,7 @@ class ShiftManager {
     this.shiftId = stored.shiftId;
     this.active = true;
     this.operatorLabel = stored.operatorLabel || resolveWorkstationLabel();
+    this.operatorName = stored.operatorName;
     this.startedAt = stored.startedAt;
     this.endedAt = null;
     this.lockCountInShift = stored.lockCount;
@@ -338,21 +454,28 @@ class ShiftManager {
       this.baselineAppKeys = new Set(stored.baselineAppKeys);
       this.appBaselineReady = true;
     }
+    for (const item of stored.baselineApps ?? []) this.baselineApps.set(item.key, item);
+    if (stored.baselineSettings) this.baselineSettings = new Map(stored.baselineSettings);
+    this.settingChanges = new Map(stored.settingChanges);
     if (stored.baselineBrowserIds) {
       this.baselineBrowserIds = new Set(stored.baselineBrowserIds);
       this.browserBaselineReady = true;
     }
     this.clearedBrowserSessionIds = new Set(stored.clearedBrowserSessionIds);
-    const baselineGeneration = ++this.baselineGeneration;
-    this.baselineReady = false;
-    void this.captureBaselineAsync(Date.parse(stored.startedAt), baselineGeneration).then(baseline => {
-      if (baselineGeneration !== this.baselineGeneration) return;
-      this.baselineFiles = baseline;
-      this.baselineReady = true;
-    }).catch(error => {
-      if (baselineGeneration !== this.baselineGeneration) return;
-      console.error('Could not restore the running shift file baseline:', error);
-    });
+    this.openedBrowserSessionIds = new Set(stored.openedBrowserSessionIds);
+    this.closedPeriods = stored.closedPeriods;
+    const from = stored.lastAliveAt ? Date.parse(stored.lastAliveAt) : NaN;
+    const to = Date.now();
+    if (from < to) {
+      this.gap = { kind: 'closed', from, to };
+      // A short stop, such as the restart after an update, is not worth reporting.
+      if (to - from >= 120_000) {
+        this.record('vaultClosed', '', '', new Date(from));
+        this.record('vaultOpened', '', '', new Date(to));
+        this.closedPeriods = [...this.closedPeriods, { from: new Date(from).toISOString(), to: new Date(to).toISOString() }].slice(-50);
+      }
+    }
+    this.captureBaseline(Date.parse(stored.startedAt));
     this.savedShift = JSON.stringify(this.storedShift());
   }
 
@@ -363,6 +486,7 @@ class ShiftManager {
       shiftHistory: this.shiftHistory,
       browserAutoDetect: this.browserAutoDetect,
       protection: this.protection,
+      foldersVersion: DEFAULT_FOLDERS_VERSION,
       ...(this.ownerPin ? { ownerPin: this.ownerPin } : {}),
     });
   }
@@ -371,8 +495,28 @@ class ShiftManager {
     return this.ownerPin !== null;
   }
 
+  /** Finished shifts hold names and file names, so with an owner PIN only the owner can open them. */
+  public historyLocked(): boolean {
+    return this.ownerPin !== null && Date.now() >= this.historyOpenUntil;
+  }
+
+  public openHistory(): void {
+    this.historyOpenUntil = Date.now() + HISTORY_OPEN_MS;
+  }
+
+  public lockHistory(): void {
+    this.historyOpenUntil = 0;
+  }
+
+  /** The record of a shift: the running one is open, a finished one follows the history. */
+  public canReadActivity(shiftId: string): boolean {
+    return (this.active && shiftId === this.shiftId) || !this.historyLocked();
+  }
+
   public clearShiftHistory(): void {
     this.shiftHistory = [];
+    this.activity.keepOnly(this.active ? [this.shiftId] : []);
+    this.activity.save();
     this.saveConfig();
   }
 
@@ -392,6 +536,7 @@ class ShiftManager {
       this.pinGuard.recordSuccess();
       return 'ok';
     }
+    this.record('pinFailed');
     return this.pinGuard.recordFailure() ? 'locked' : 'wrong';
   }
 
@@ -415,6 +560,7 @@ class ShiftManager {
       if (check === 'wrong') return failure('pinInvalid', 'The current owner PIN is incorrect.');
     }
     this.ownerPin = hashOwnerPin(newPin);
+    this.lockHistory();
     this.saveConfig();
     return { ok: true };
   }
@@ -456,7 +602,9 @@ class ShiftManager {
       const index = folders.findIndex((folder) =>
         folder.id === systemFolder.id || path.relative(folder.path, systemFolder.path) === '');
       if (index === -1) {
-        folders.unshift({ ...systemFolder, exists: fs.existsSync(systemFolder.path) });
+        const exists = fs.existsSync(systemFolder.path);
+        if (systemFolder.id === 'win-downloads') folders.unshift({ ...systemFolder, exists });
+        else folders.push({ ...systemFolder, exists });
       } else {
         folders[index] = { ...systemFolder, enabled: folders[index].enabled, exists: fs.existsSync(systemFolder.path) };
       }
@@ -484,7 +632,7 @@ class ShiftManager {
     }
     // Folders from the backup start from what is already on disk (or from the shift start while active),
     // so restoring settings does not flood the current shift with old files.
-    this.captureBaseline(this.active && this.startedAt ? Date.parse(this.startedAt) : undefined);
+    this.captureBaseline(this.shiftFilesSince());
     this.refreshWatchers();
     this.saveConfig();
     if (this.browserAutoDetect) void this.refreshBrowserMonitor().catch(console.error);
@@ -549,6 +697,34 @@ class ShiftManager {
     return created;
   }
 
+  /** Files saved from this moment on belong to the running shift, in ms. */
+  private shiftFilesSince(): number | undefined {
+    if (!this.active || !this.startedAt) return undefined;
+    return this.gap?.kind === 'between' ? this.gap.from : Date.parse(this.startedAt);
+  }
+
+  /** Says when a file was saved in the stretch that this shift did not watch. */
+  private savedOutside(stats: fs.Stats): DetectedFile['savedOutside'] {
+    if (!this.gap) return undefined;
+    const { kind, from, to } = this.gap;
+    const saved = stats.birthtimeMs >= from ? stats.birthtimeMs : stats.mtimeMs;
+    return saved >= from && saved <= to ? kind : undefined;
+  }
+
+  /** One notification for everything saved in that stretch. */
+  private notifySavedOutside(folder: WatchedFolder, name: string, kind: 'closed' | 'between'): void {
+    if (isQuietFile(name) || !this.gap) return;
+    const key = `${kind}:${this.shiftId}:${this.gap.to}`;
+    const notice = this.folderNotices.get(key);
+    if (notice) {
+      notice.count = (notice.count ?? 1) + 1;
+      return;
+    }
+    const title = kind === 'closed' ? 'whileClosed' : 'betweenShifts';
+    const entry = this.pushNotification(key, 'file', title, name, folder.label, 'files', undefined, 1);
+    if (entry) this.folderNotices.set(key, entry);
+  }
+
   private notifyNewFile(folder: WatchedFolder, root: string, fullPath: string, name: string, fileId: string): void {
     if (isQuietFile(name)) return;
     const [top, ...rest] = path.relative(root, fullPath).split(path.sep);
@@ -563,72 +739,45 @@ class ShiftManager {
       if (entry) this.folderNotices.set(key, entry);
       return;
     }
-    this.pushNotification(`file:${this.shiftId}:${fileId}`, 'file', 'newFile', name, folder.label, 'files', fileId);
+    // Saving the same document again updates its row; it is not announced every time.
+    this.pushNotification(`file:${this.shiftId}:${fullPath.toLowerCase()}`, 'file', 'newFile', name, folder.label, 'files', fileId);
   }
 
-  /** Records the files already present. With `since`, files created or changed after that time are left out. */
-  private captureBaseline(since?: number): void {
-    this.baselineGeneration += 1;
-    this.baselineReady = true;
-    this.baselineFiles.clear();
-    for (const folder of this.watchedFolders) {
-      folder.exists = fs.existsSync(folder.path);
-      if (folder.enabled && folder.exists) this.captureFolderBaseline(folder, since);
-    }
+  /**
+   * Records the files that are already present, without holding up the window. Files created or changed
+   * after `since` belong to the shift and are left out. Nothing is listed until this is complete.
+   */
+  private captureBaseline(since: number | undefined): void {
+    const generation = ++this.baselineGeneration;
+    if (since === undefined) return;
+    this.baselineReady = false;
+    this.lastFullScan = 0;
+    void this.readBaseline(since, generation).then(baseline => {
+      if (generation !== this.baselineGeneration) return;
+      this.baselineFiles = baseline;
+      this.baselineReady = true;
+    }).catch(error => console.error('Could not record the files already present:', error));
   }
 
-  private async captureBaselineAsync(since: number, generation: number): Promise<Map<string, string>> {
+  private async readBaseline(since: number, generation: number): Promise<Map<string, string>> {
     const baseline = new Map<string, string>();
+    const pause = createPauser();
     for (const folder of this.watchedFolders) {
-      if (generation !== this.baselineGeneration) return baseline;
       folder.exists = fs.existsSync(folder.path);
-      if (!folder.enabled || !folder.exists) continue;
-      const root = watchedRoot(folder.path);
+      const root = folder.enabled && folder.exists ? watchedRoot(folder.path) : null;
       if (!root) continue;
-
-      const pending = [root];
-      while (pending.length > 0) {
+      for (const filename of folderFiles(root)) {
+        await pause();
         if (generation !== this.baselineGeneration) return baseline;
-        const current = pending.pop()!;
-        let entries: fs.Dirent[];
         try {
-          entries = await fs.promises.readdir(current, { withFileTypes: true });
+          const stats = fs.lstatSync(filename);
+          if (stats.isFile() && !changedSince(stats, since)) baseline.set(filename, fileFingerprint(stats));
         } catch {
-          continue;
-        }
-        for (const entry of entries) {
-          if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
-          const filename = path.join(current, entry.name);
-          if (entry.isDirectory()) {
-            pending.push(filename);
-            continue;
-          }
-          if (!entry.isFile()) continue;
-          try {
-            const stats = await fs.promises.lstat(filename);
-            if (stats.birthtimeMs >= since || stats.mtimeMs >= since) continue;
-            if (stats.isFile()) baseline.set(filename, fileFingerprint(stats));
-          } catch {
-            // A disappearing file is absent from the baseline.
-          }
+          // A disappearing file is absent from the baseline.
         }
       }
     }
     return baseline;
-  }
-
-  private captureFolderBaseline(folder: WatchedFolder, since?: number): void {
-    const root = watchedRoot(folder.path);
-    if (!root) return;
-    for (const filename of folderFiles(root)) {
-      try {
-        const stats = fs.lstatSync(filename);
-        if (since !== undefined && (stats.birthtimeMs >= since || stats.mtimeMs >= since)) continue;
-        if (stats.isFile()) this.baselineFiles.set(filename, fileFingerprint(stats));
-      } catch {
-        // A disappearing file is absent from the baseline.
-      }
-    }
   }
 
   private refreshWatchers(): void {
@@ -641,10 +790,12 @@ class ShiftManager {
       folder.exists = fs.existsSync(folder.path);
       if (!folder.enabled || !folder.exists) continue;
       try {
-        const watcher = fs.watch(folder.path, { recursive: true }, () => this.queueScan());
-        watcher.on('error', () => {
-          // Swallow transient watcher errors
+        const watcher = fs.watch(folder.path, { recursive: true }, () => {
+          this.changedFolders.add(folder.id);
+          this.queueScan();
         });
+        // Without a watcher the folder is read every 2 s instead.
+        watcher.on('error', () => { watcher.close(); this.watchers.delete(folder.id); });
         this.watchers.set(folder.id, watcher);
       } catch {
         // Polling timer handles fallback
@@ -660,20 +811,69 @@ class ShiftManager {
     if (!this.active || this.scanQueued) return;
     this.scanQueued = setTimeout(() => {
       this.scanQueued = null;
-      this.scanEnabledFolders();
+      void this.scanFolders(false).catch(console.error);
     }, 400);
   }
 
-  public scanEnabledFolders(): void {
-    if (!this.active || !this.baselineReady) return;
+  /** Marks a file, and the installer entry that points to it, as removed. */
+  private markFileRemoved(file: DetectedFile): void {
+    file.status = 'deleted';
+    file.reviewedAt = new Date().toISOString();
+    this.record('fileRemoved', file.name, file.folderLabel);
+    for (const app of this.appsMap.values()) {
+      if (app.linkedFileId === file.id) {
+        app.status = 'removed';
+        app.reviewedAt = file.reviewedAt;
+      }
+    }
+  }
 
-    for (const folder of this.watchedFolders) {
+  /** Files deleted or moved outside ZamuVault no longer wait for review. */
+  private markMissingFiles(): void {
+    for (const file of this.filesMap.values()) {
+      if (file.status === 'deleted') continue;
+      const folder = this.watchedFolders.find(item => item.id === file.folderId && item.enabled);
+      // An unavailable folder (such as an unplugged drive) says nothing about its files.
+      if (folder && watchedRoot(folder.path) && isMissing(file.path)) this.markFileRemoved(file);
+    }
+  }
+
+  /**
+   * Lists new and changed files. A folder that reports its changes is read only after one, so several
+   * large folders cost nothing while nobody saves anything; `full` reads all of them.
+   */
+  public async scanFolders(full: boolean): Promise<void> {
+    if (this.scanInFlight) {
+      if (!full) return;
+      await this.scanInFlight;
+    }
+    const task = this.scanNow(full);
+    this.scanInFlight = task;
+    try { await task; } finally {
+      if (this.scanInFlight === task) this.scanInFlight = null;
+    }
+  }
+
+  private async scanNow(requested: boolean): Promise<void> {
+    if (!this.active || !this.baselineReady) return;
+    const generation = this.baselineGeneration;
+    const pause = createPauser();
+    this.markMissingFiles();
+    const full = requested || Date.now() - this.lastFullScan >= FULL_SCAN_MS;
+    if (full) this.lastFullScan = Date.now();
+
+    for (const folder of [...this.watchedFolders]) {
       folder.exists = fs.existsSync(folder.path);
       if (!folder.enabled || !folder.exists) continue;
+      if (!full && this.watchers.has(folder.id) && !this.changedFolders.has(folder.id) && !this.unsettledFolders.has(folder.id)) continue;
+      this.changedFolders.delete(folder.id);
+      this.unsettledFolders.delete(folder.id);
 
       const realRoot = watchedRoot(folder.path);
       if (!realRoot) continue;
       for (const fullPath of folderFiles(realRoot)) {
+        await pause();
+        if (generation !== this.baselineGeneration || !folder.enabled) return;
         const name = path.basename(fullPath);
         if (isTemporaryFile(name)) continue;
 
@@ -697,11 +897,16 @@ class ShiftManager {
           const observed = this.fileStability.get(fullPath);
           if (!observed || observed.fingerprint !== fingerprint) {
             this.fileStability.set(fullPath, { fingerprint, since: Date.now() });
+            this.unsettledFolders.add(folder.id);
             continue;
           }
-          if (Date.now() - observed.since < 1800) continue;
+          if (Date.now() - observed.since < 1800) {
+            this.unsettledFolders.add(folder.id);
+            continue;
+          }
           this.fileStability.delete(fullPath);
           const nowIso = new Date().toISOString();
+          const savedOutside = this.savedOutside(stats);
           this.filesMap.set(fullPath, {
             id: fileId,
             name,
@@ -712,11 +917,15 @@ class ShiftManager {
             detectedAt: nowIso,
             modifiedAt: stats.mtime.toISOString(),
             status: trustedFile ? 'kept' : 'pending',
+            ...(savedOutside ? { savedOutside } : {}),
           });
 
+          this.record('fileFound', name, folder.label);
           const installerType = classifyInstallerExtension(name);
           // An installer gets one notification (below, as an installer), not a second one as a file.
-          if (!installerType && shouldEmitNotification('external-fs', trustedFile)) {
+          if (savedOutside) {
+            if (shouldEmitNotification('external-fs', trustedFile)) this.notifySavedOutside(folder, name, savedOutside);
+          } else if (!installerType && shouldEmitNotification('external-fs', trustedFile)) {
             this.notifyNewFile(folder, realRoot, fullPath, name, fileId);
           }
 
@@ -737,7 +946,7 @@ class ShiftManager {
                 source: 'installer-file',
                 linkedFileId: fileId,
               });
-              if (shouldEmitNotification('external-fs', trustedApp)) {
+              if (!savedOutside && shouldEmitNotification('external-fs', trustedApp)) {
                 this.pushNotification(
                   `app:${this.shiftId}:${fullPath}`,
                   'app',
@@ -752,13 +961,23 @@ class ShiftManager {
         } else {
           existing.sizeBytes = stats.size;
           existing.modifiedAt = stats.mtime.toISOString();
+          if (existing.status === 'deleted') {
+            // Restored from the Recycle Bin, or moved back.
+            existing.status = trustedFile ? 'kept' : 'pending';
+            delete existing.reviewedAt;
+            for (const app of this.appsMap.values()) {
+              if (app.linkedFileId !== existing.id) continue;
+              app.status = this.isTrustedValue('app', app.name) || this.isTrustedValue('app', app.installPath) ? 'trusted' : 'pending';
+              delete app.reviewedAt;
+            }
+          }
         }
       }
     }
   }
 
   public async refreshBrowserAndAppMonitors(): Promise<void> {
-    await Promise.all([this.refreshAppMonitor(), this.refreshBrowserMonitor()]);
+    await Promise.all([this.refreshAppMonitor(), this.refreshBrowserMonitor(), this.refreshSettings()]);
   }
 
   private async refreshAppMonitor(): Promise<void> {
@@ -785,16 +1004,19 @@ class ShiftManager {
     if (shiftId !== this.shiftId || !this.active) return;
     if (this.active && !this.appBaselineReady && snapshot !== null) {
       this.baselineAppKeys = new Set(snapshot.map(item => item.key));
+      this.baselineApps = new Map(snapshot.map(item => [item.key, item]));
       this.appBaselineReady = true;
     }
     if (snapshot !== null && this.appBaselineReady) {
       const liveAppKeys = new Set(snapshot.map(item => item.key));
       for (const [key, item] of this.appsMap) {
-        if (item.source !== 'installer-file' && !liveAppKeys.has(key)) {
+        if (item.source !== 'installer-file' && !item.uninstalled && item.status !== 'removed' && !liveAppKeys.has(key)) {
           item.status = 'removed';
           item.reviewedAt ??= new Date().toISOString();
+          this.record('appUninstalled', item.name, item.publisher);
         }
       }
+      this.reconcileUninstalled(liveAppKeys);
     }
     const nowIso = new Date().toISOString();
     for (const item of snapshot ?? []) {
@@ -815,6 +1037,7 @@ class ShiftManager {
         status: trustedApp ? 'trusted' : 'pending',
         source: item.source,
       });
+      this.record('appInstalled', item.name, item.publisher);
 
       if (shouldEmitNotification('external-os-app', trustedApp)) {
         this.pushNotification(
@@ -830,6 +1053,110 @@ class ShiftManager {
 
   }
 
+  /** Lists programs that were on the computer when the shift started and are gone now. */
+  private reconcileUninstalled(liveKeys: Set<string>): void {
+    const missing = [...this.baselineApps.values()].filter(item => !liveKeys.has(item.key));
+    // Half of all programs at once is a failed reading, not somebody uninstalling them.
+    if (missing.length > 10 && missing.length > this.baselineApps.size / 2) return;
+    for (const key of this.missingApps.keys()) {
+      if (!liveKeys.has(key)) continue;
+      this.missingApps.delete(key);
+      this.appsMap.delete(`uninstalled:${key}`);
+    }
+    for (const item of missing) {
+      const since = this.missingApps.get(item.key) ?? Date.now();
+      this.missingApps.set(item.key, since);
+      const key = `uninstalled:${item.key}`;
+      if (this.appsMap.has(key) || Date.now() - since < (this.host.uninstalledAfterMs ?? UNINSTALLED_AFTER_MS[item.source])) continue;
+      const id = crypto.createHash('sha1').update(key).digest('hex').slice(0, 12);
+      this.appsMap.set(key, {
+        id, name: item.name, appType: item.appType, installPath: item.installPath, publisher: item.publisher,
+        detectedAt: new Date().toISOString(), status: 'pending', source: item.source, uninstalled: true,
+      });
+      this.record('appUninstalled', item.name, item.publisher);
+      this.pushNotification(`${key}:${this.shiftId}`, 'app', 'appUninstalled', item.name, item.publisher, 'apps', id);
+    }
+  }
+
+  public async refreshSettings(): Promise<void> {
+    if (!this.active) return;
+    if (this.settingsInFlight) return this.settingsInFlight;
+    const task = this.reconcileSettings(this.shiftId);
+    this.settingsInFlight = task;
+    try { await task; } finally {
+      if (this.settingsInFlight === task) this.settingsInFlight = null;
+    }
+  }
+
+  /** Compares the Windows safety settings with how they were when the shift started. */
+  private async reconcileSettings(shiftId: string): Promise<void> {
+    const now = await (this.host.readSystemSettings ?? readSystemSettings)();
+    if (!now || shiftId !== this.shiftId || !this.active) return;
+    this.baselineSettings ??= new Map(now);
+    for (const [id, reading] of now) {
+      const start = this.baselineSettings.get(id);
+      if (!start) {
+        // Not readable when the shift started (for example the antivirus just after Windows did).
+        this.baselineSettings.set(id, reading);
+        continue;
+      }
+      const change = this.settingChanges.get(id);
+      if (reading.value === start.value) {
+        if (change) {
+          this.settingChanges.delete(id);
+          this.record('settingRestored', id);
+        }
+      } else if (!change || this.settings.get(id)?.value !== reading.value && this.settings.has(id)) {
+        this.settingChanges.set(id, { at: new Date().toISOString(), status: 'pending' });
+        const { added, removed } = listChanges(start.items, reading.items);
+        this.record('settingChanged', id, [...added.map(item => `+${item}`), ...removed.map(item => `-${item}`)].join(', ').slice(0, 200));
+        this.pushNotification(`setting:${shiftId}:${id}:${reading.value}`, 'app', 'settingChanged', id, '', 'apps', `setting-${id}`);
+      }
+    }
+    this.settings = now;
+  }
+
+  public reviewSettings(ids: SettingId[]): void {
+    for (const id of ids) {
+      const change = this.settingChanges.get(id);
+      if (change?.status !== 'pending') continue;
+      change.status = 'reviewed';
+      this.record('settingReviewed', id);
+    }
+  }
+
+  public async openWindowsSetting(id: SettingId): Promise<void> {
+    await this.host.openWindowsSetting?.(id);
+  }
+
+  private settingsState(): SystemSetting[] {
+    if (!this.active) return [];
+    return SETTING_IDS.flatMap((id): SystemSetting[] => {
+      const reading = this.settings.get(id);
+      const from = this.baselineSettings?.get(id);
+      const change = this.settingChanges.get(id);
+      if (!reading) return [];
+      return [{ id, ...reading, ...(change && from ? { change: { ...change, from } } : {}) }];
+    });
+  }
+
+  /** Records profiles that were opened or closed, and accounts that signed in or out, since the last check. */
+  private recordBrowsers(sessions: BrowserAccountSummary[], before: BrowserAccountSummary[]): void {
+    const names = new Map(sessions.filter(item => item.open).map(item => [`${item.browser}:${item.profileFolder}`, item]));
+    for (const [key, item] of names) {
+      if (!this.openProfileNames.has(key)) this.record('browserOpened', item.profileName, item.browserLabel);
+    }
+    for (const [key, label] of this.openProfileNames) {
+      if (!names.has(key)) this.record('browserClosed', label.split('\n')[0], label.split('\n')[1]);
+    }
+    this.openProfileNames = new Map([...names].map(([key, item]) => [key, `${item.profileName}\n${item.browserLabel}`]));
+    if (before.length === 0) return;
+    const ids = new Set(sessions.map(item => item.id));
+    const known = new Set(before.map(item => item.id));
+    for (const item of sessions) if (!known.has(item.id)) this.record('accountSignedIn', item.maskedIdentity, item.browserLabel);
+    for (const item of before) if (!ids.has(item.id)) this.record('accountSignedOut', item.maskedIdentity, item.browserLabel);
+  }
+
   private async reconcileBrowsers(generation: number, shiftId: string, active: boolean, detectBrowsers: boolean) {
     const liveBrowsers = await (this.host.readBrowserActivity ?? inspectAllBrowsersActivity)(detectBrowsers);
     if (generation !== this.browserGeneration || shiftId !== this.shiftId || active !== this.active) return;
@@ -843,7 +1170,11 @@ class ShiftManager {
       this.browserBaselineReady = true;
     }
     for (const sess of liveBrowsers.sessions) {
-      const status = this.clearedBrowserSessionIds.has(sess.id) ? 'cleared' : 'detected';
+      // Only a profile opened during this shift can hold something the operator must review.
+      const signedInNow = this.browserBaselineReady && !this.baselineBrowserIds.has(sess.id);
+      if (this.active && (sess.open !== false || signedInNow)) this.openedBrowserSessionIds.add(sess.id);
+      const status = this.clearedBrowserSessionIds.has(sess.id) ? 'cleared'
+        : this.openedBrowserSessionIds.has(sess.id) ? 'detected' : 'idle';
       mergedSessions.push({ ...sess, status });
       if (this.active && status === 'detected' && sess.verificationSource === 'browser-preferences' &&
           !this.baselineBrowserIds.has(sess.id)) {
@@ -858,6 +1189,7 @@ class ShiftManager {
       }
     }
 
+    if (this.active && detectBrowsers && liveBrowsers.lastCheckedAt) this.recordBrowsers(mergedSessions, this.cachedBrowsers.sessions);
     this.cachedBrowsers = {
       ...liveBrowsers,
       sessions: mergedSessions,
@@ -892,6 +1224,8 @@ class ShiftManager {
   }
 
   public setWindowsLocked(locked: boolean): void {
+    if (locked !== this.locked) this.record(locked ? 'screenLocked' : 'screenUnlocked');
+    if (locked) this.lockHistory();
     this.locked = locked;
     if (!locked) this.recordActivity();
   }
@@ -914,6 +1248,7 @@ class ShiftManager {
       id: crypto.randomUUID(),
       shiftId: this.shiftId,
       operatorLabel: this.operatorLabel,
+      operatorName: this.operatorName,
       startedAt: this.startedAt,
       endedAt,
       filesKept,
@@ -925,14 +1260,17 @@ class ShiftManager {
     if (this.shiftHistory.length > 25) {
       this.shiftHistory = this.shiftHistory.slice(0, 25);
     }
+    this.activity.keepOnly(this.shiftHistory.map(entry => entry.shiftId));
   }
 
-  public startNewShift(operatorLabel?: string): void {
+  public startNewShift(operatorLabel?: string, operatorName?: string): void {
     if (this.active) return;
+    this.lockHistory();
     this.saveConfig();
     this.shiftId = crypto.randomUUID();
     this.active = true;
     this.operatorLabel = operatorLabel?.trim().slice(0, 40) || resolveWorkstationLabel();
+    this.operatorName = operatorName?.replace(/\s+/g, ' ').trim().slice(0, 40).trim() || undefined;
     this.startedAt = new Date().toISOString();
     this.endedAt = null;
     this.lockCountInShift = 0;
@@ -943,6 +1281,8 @@ class ShiftManager {
     this.folderNotices.clear();
     this.newFolderCache.clear();
     this.clearedBrowserSessionIds.clear();
+    this.openedBrowserSessionIds.clear();
+    this.closedPeriods = [];
     this.baselineBrowserIds.clear();
     this.browserBaselineReady = false;
     this.baselineAppKeys.clear();
@@ -950,7 +1290,19 @@ class ShiftManager {
     this.appsInFlight = null;
     this.browsersInFlight = null;
     this.fileStability.clear();
-    this.captureBaseline();
+    this.baselineApps.clear();
+    this.missingApps.clear();
+    this.settings = new Map();
+    this.baselineSettings = null;
+    this.settingChanges.clear();
+    this.settingsInFlight = null;
+    this.openProfileNames.clear();
+    this.record('shiftStarted', this.operatorName ?? this.operatorLabel);
+    // Files saved just after the previous shift ended belong to nobody's shift; this one shows them, marked.
+    const to = Date.now();
+    const from = Date.parse(this.shiftHistory[0]?.endedAt ?? '');
+    this.gap = from < to && to - from <= BETWEEN_SHIFTS_MAX_MS ? { kind: 'between', from, to } : null;
+    this.captureBaseline(this.shiftFilesSince());
     this.refreshWatchers();
     this.recordActivity();
     this.persistShift();
@@ -958,8 +1310,10 @@ class ShiftManager {
   }
 
   public endShift(): void {
+    this.lockHistory();
     const endedAt = new Date().toISOString();
     if (this.active) {
+      this.record('shiftEnded', this.operatorName ?? this.operatorLabel);
       this.recordShiftSummary(endedAt);
     }
     this.active = false;
@@ -980,6 +1334,7 @@ class ShiftManager {
       if (file.id === id) {
         file.status = 'kept';
         file.reviewedAt = new Date().toISOString();
+        this.record('fileKept', file.name, file.folderLabel);
         return file;
       }
     }
@@ -994,6 +1349,7 @@ class ShiftManager {
       if (idSet.has(file.id) && file.status !== 'deleted') {
         file.status = 'kept';
         file.reviewedAt = now;
+        this.record('fileKept', file.name, file.folderLabel);
         updated += 1;
       }
     }
@@ -1046,6 +1402,11 @@ class ShiftManager {
       return failure('fileOutsideFolders', 'The item is outside the enabled watch folders.');
     }
 
+    if (isMissing(target.path)) {
+      this.markFileRemoved(target);
+      return { ok: true, file: target };
+    }
+
     try {
       const stat = fs.lstatSync(target.path);
       const realFile = fs.realpathSync.native(target.path);
@@ -1056,15 +1417,7 @@ class ShiftManager {
       }
       if (permanent) fs.unlinkSync(realFile);
       else await this.host.trashItem(realFile);
-      target.status = 'deleted';
-      target.reviewedAt = new Date().toISOString();
-
-      for (const app of this.appsMap.values()) {
-        if (app.linkedFileId === target.id) {
-          app.status = 'removed';
-          app.reviewedAt = target.reviewedAt;
-        }
-      }
+      this.markFileRemoved(target);
       return { ok: true, file: target };
     } catch (err) {
       const code = (err as NodeJS.ErrnoException)?.code === 'ENOENT' ? 'fileChanged' : 'fileDeleteFailed';
@@ -1077,7 +1430,8 @@ class ShiftManager {
       if (app.id === id) {
         app.status = 'trusted';
         app.reviewedAt = new Date().toISOString();
-        this.addTrustedItem('app', app.name, app.name);
+        this.record('appReviewed', app.name, app.publisher);
+        if (!app.uninstalled) this.addTrustedItem('app', app.name, app.name);
         return app;
       }
     }
@@ -1116,7 +1470,8 @@ class ShiftManager {
         throw new ActionError(result.code ?? 'browserCloseFailed', result.detail);
       }
     }
-    await this.refreshBrowserAndAppMonitors();
+    if (target) this.record('browserReviewed', target.maskedIdentity, target.browserLabel);
+    await this.refreshBrowserMonitor();
   }
 
   /** Opens the browser's own sign-out or clear-data page in the profile of a detected session. */
@@ -1134,10 +1489,10 @@ class ShiftManager {
   public async clearAllBrowsers(closeProcess: boolean): Promise<void> {
     const browsersToClose = new Set<BrowserKind>();
     for (const s of this.cachedBrowsers.sessions) {
+      if (s.status !== 'detected') continue;
       this.clearedBrowserSessionIds.add(s.id);
-      if (s.status === 'detected') {
-        browsersToClose.add(s.browser);
-      }
+      this.record('browserReviewed', s.maskedIdentity, s.browserLabel);
+      browsersToClose.add(s.browser);
     }
     if (closeProcess) {
       for (const b of browsersToClose) {
@@ -1187,7 +1542,7 @@ class ShiftManager {
       }
     }
     for (const a of this.appsMap.values()) {
-      if (a.status === 'pending' && (this.isTrustedValue('app', a.name) || this.isTrustedValue('app', a.installPath))) {
+      if (a.status === 'pending' && !a.uninstalled && (this.isTrustedValue('app', a.name) || this.isTrustedValue('app', a.installPath))) {
         a.status = 'trusted';
       }
     }
@@ -1207,10 +1562,26 @@ class ShiftManager {
     if (target) target.read = true;
   }
 
+  /** Removes one notification, or all of them. The files, apps and accounts themselves are not touched. */
+  public clearNotifications(id?: string): void {
+    this.notifications = id === undefined ? [] : this.notifications.filter((item) => item.id !== id);
+    const left = new Set(this.notifications.map((item) => item.id));
+    for (const [key, notice] of this.folderNotices) {
+      if (left.has(notice.id)) continue;
+      // More files in the same folder raise a new notification.
+      this.folderNotices.delete(key);
+      this.notifiedKeys.delete(key);
+    }
+  }
+
   public markAllNotificationsRead(): void {
     for (const n of this.notifications) {
       n.read = true;
     }
+  }
+
+  public startsWithWindows(): boolean {
+    return this.background.runAtStartup;
   }
 
   public async updateBackgroundConfig(
@@ -1228,6 +1599,7 @@ class ShiftManager {
     deleteFileIds: string[];
     confirmDelete: boolean;
     trustAppIds: string[];
+    reviewSettings: boolean;
     clearBrowsers: boolean;
     closeBrowsers: boolean;
     permanent: boolean;
@@ -1246,6 +1618,7 @@ class ShiftManager {
     for (const appId of options.trustAppIds) {
       this.trustApp(appId);
     }
+    if (options.reviewSettings) this.reviewSettings(SETTING_IDS);
     if (options.clearBrowsers) {
       await this.clearAllBrowsers(options.closeBrowsers);
     }
@@ -1256,6 +1629,13 @@ class ShiftManager {
       if (!result.executed) return failure('lockFailed', result.detail);
     }
     return { ok: true };
+  }
+
+  /** True when these minutes would keep an unattended computer open for longer than now. */
+  public lengthensAutoLock(minutes: unknown): boolean {
+    if (minutes === undefined || !this.protection.enabled) return false;
+    const current = this.protection.idleTimeoutMinutes;
+    return validateTimeoutMinutes(minutes, current) > current;
   }
 
   public updateProtection(partial: Partial<ProtectionConfig>): ProtectionConfig {
@@ -1327,7 +1707,8 @@ class ShiftManager {
     if (existing) {
       existing.enabled = true;
       existing.exists = true;
-      this.captureFolderBaseline(existing);
+      this.record('folderOn', existing.label);
+      this.captureBaseline(this.shiftFilesSince());
       this.refreshWatchers();
       this.saveConfig();
       return { ok: true, folder: existing };
@@ -1341,7 +1722,8 @@ class ShiftManager {
       exists: true,
     };
     this.watchedFolders.push(folder);
-    this.captureFolderBaseline(folder);
+    this.record('folderOn', folder.label);
+    this.captureBaseline(this.shiftFilesSince());
     this.refreshWatchers();
     this.saveConfig();
     return { ok: true, folder };
@@ -1353,9 +1735,9 @@ class ShiftManager {
     const next = enabled ?? !folder.enabled;
     if (next === folder.enabled) return folder;
     folder.enabled = next;
-    if (folder.enabled) {
-      this.captureFolderBaseline(folder);
-    }
+    this.record(next ? 'folderOn' : 'folderOff', folder.label);
+    // Turned on during a shift: what was saved in it since the shift began is still part of the shift.
+    if (next) this.captureBaseline(this.shiftFilesSince());
     this.refreshWatchers();
     this.saveConfig();
     return folder;
@@ -1365,6 +1747,7 @@ class ShiftManager {
     const target = this.watchedFolders.find((f) => f.id === id);
     if (!target || target.systemFolder) return false;
     this.watchedFolders = this.watchedFolders.filter((f) => f.id !== id);
+    this.record('folderOff', target.label);
     this.refreshWatchers();
     this.saveConfig();
     return true;
@@ -1384,20 +1767,27 @@ class ShiftManager {
       shiftId: this.shiftId,
       active: this.active,
       operatorLabel: this.operatorLabel,
+      operatorName: this.active ? this.operatorName : undefined,
       startedAt: this.startedAt,
       endedAt: this.endedAt,
+      closedPeriods: this.active ? this.closedPeriods.map((period) => ({ ...period })) : [],
       platform: process.platform,
       windowsNativeLockSupported: process.platform === 'win32',
       watchedFolders: this.watchedFolders.map((f) => ({ ...f })),
       files,
       apps,
+      settings: this.settingsState(),
+      activity: this.active ? this.activity.read(this.shiftId, 30) : [],
+      activityCount: this.active ? this.activity.count(this.shiftId) : 0,
       browsers: {
         ...this.cachedBrowsers,
         sessions: this.active ? this.cachedBrowsers.sessions.map((s) => ({ ...s })) : [],
       },
       notifications: this.notifications.map((n) => ({ ...n })),
       trustedItems: this.trustedItems.map((t) => ({ ...t })),
-      shiftHistory: this.shiftHistory.map((h) => ({ ...h })),
+      shiftHistory: this.historyLocked() ? [] : this.shiftHistory.map((h) => ({ ...h })),
+      historyLocked: this.historyLocked(),
+      completedShifts: this.shiftHistory.length,
       background: { ...this.background },
       protection: { ...this.protection },
       ownerSecurity: { pinEnabled: this.ownerPinEnabled() },
@@ -1430,7 +1820,7 @@ export async function startServer(host: DesktopHost) {
   const manager = new ShiftManager(host);
 
   /**
-   * Optional owner PIN: when set, ending a running shift, switching monitoring off, or clearing history needs it.
+   * Optional owner PIN: when set, ending a running shift, switching monitoring off, and reading or clearing history need it.
    * Without a PIN every action is allowed as before.
    */
   const requireOwnerPin = (req: express.Request, res: express.Response): boolean => {
@@ -1457,13 +1847,25 @@ export async function startServer(host: DesktopHost) {
 
   app.post('/api/shift/start', (req, res) => {
     const operatorLabel = typeof req.body?.operatorLabel === 'string' ? req.body.operatorLabel : undefined;
-    manager.startNewShift(operatorLabel);
+    const operatorName = typeof req.body?.operatorName === 'string' ? req.body.operatorName : undefined;
+    manager.startNewShift(operatorLabel, operatorName);
     res.json(manager.getState());
   });
 
   app.post('/api/shift/end', (req, res) => {
     if (manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
     manager.endShift();
+    res.json(manager.getState());
+  });
+
+  app.post('/api/history/open', (req, res) => {
+    if (!requireOwnerPin(req, res)) return;
+    manager.openHistory();
+    res.json(manager.getState());
+  });
+
+  app.post('/api/history/lock', (_req, res) => {
+    manager.lockHistory();
     res.json(manager.getState());
   });
 
@@ -1481,6 +1883,7 @@ export async function startServer(host: DesktopHost) {
       deleteFileIds: Array.isArray(body.deleteFileIds) ? body.deleteFileIds.filter((x: unknown): x is string => typeof x === 'string') : [],
       confirmDelete: body.confirmDelete === true,
       trustAppIds: Array.isArray(body.trustAppIds) ? body.trustAppIds.filter((x: unknown): x is string => typeof x === 'string') : [],
+      reviewSettings: body.reviewSettings === true,
       clearBrowsers: body.clearBrowsers === true,
       closeBrowsers: body.closeBrowsers === true,
       permanent: body.permanent === true,
@@ -1494,7 +1897,7 @@ export async function startServer(host: DesktopHost) {
   });
 
   app.post('/api/files/scan', async (_req, res) => {
-    manager.scanEnabledFolders();
+    await manager.scanFolders(true);
     await manager.refreshBrowserAndAppMonitors();
     res.json(manager.getState());
   });
@@ -1562,6 +1965,26 @@ export async function startServer(host: DesktopHost) {
     res.json(manager.getState());
   });
 
+  app.post('/api/settings/review', (req, res) => {
+    const ids: unknown[] = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    manager.reviewSettings(SETTING_IDS.filter(id => ids.includes(id)));
+    res.json(manager.getState());
+  });
+
+  app.post('/api/settings/open', async (req, res) => {
+    const id = SETTING_IDS.find(item => item === req.body?.id);
+    if (id) await manager.openWindowsSetting(id);
+    res.json(manager.getState());
+  });
+
+  app.get('/api/activity/:shiftId', (req, res) => {
+    if (!manager.canReadActivity(req.params.shiftId)) {
+      res.status(403).json({ error: 'Owner PIN required.', code: 'pinRequired' });
+      return;
+    }
+    res.json(manager.shiftActivity(req.params.shiftId));
+  });
+
   app.post('/api/browsers/refresh', async (_req, res) => {
     await manager.refreshBrowserMonitor();
     res.json(manager.getState());
@@ -1607,6 +2030,12 @@ export async function startServer(host: DesktopHost) {
     res.json(manager.getState());
   });
 
+  app.post('/api/notifications/clear', (req, res) => {
+    const id: unknown = req.body?.id;
+    if (id === undefined || typeof id === 'string') manager.clearNotifications(id);
+    res.json(manager.getState());
+  });
+
   app.post('/api/trusted', (req, res) => {
     const kind =
       req.body?.kind === 'app' || req.body?.kind === 'folder' || req.body?.kind === 'file'
@@ -1628,6 +2057,9 @@ export async function startServer(host: DesktopHost) {
   });
 
   app.post('/api/background', async (req, res) => {
+    // Without it, nothing is watched after a restart until somebody opens ZamuVault, so the owner decides at any time.
+    const switchingOff = req.body?.runAtStartup === false && manager.startsWithWindows();
+    if (switchingOff && manager.ownerPinEnabled() && !requireOwnerPin(req, res)) return;
     await manager.updateBackgroundConfig(req.body || {});
     res.json(manager.getState());
   });
@@ -1667,12 +2099,16 @@ export async function startServer(host: DesktopHost) {
   });
 
   app.post('/api/protection', (req, res) => {
-    if (req.body?.enabled === false && manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
+    // During a shift, switching auto-lock off or making it wait longer is the owner's decision.
+    const loosens = req.body?.enabled === false || manager.lengthensAutoLock(req.body?.idleTimeoutMinutes);
+    if (loosens && manager.hasActiveShift() && !requireOwnerPin(req, res)) return;
     manager.updateProtection(req.body || {});
     res.json(manager.getState());
   });
 
-  app.get('/api/settings/export', (_req, res) => {
+  // The backup holds the shift history too.
+  app.post('/api/settings/export', (req, res) => {
+    if (!requireOwnerPin(req, res)) return;
     res.json(manager.exportSettings());
   });
 
@@ -1735,6 +2171,7 @@ export async function startServer(host: DesktopHost) {
   return {
     url: `http://127.0.0.1:${address.port}`,
     setWindowsLocked: (locked: boolean) => manager.setWindowsLocked(locked),
+    recordPower: (kind: 'computerSlept' | 'computerWoke') => manager.recordPower(kind),
     resumeDownloads: () => manager.toggleWatchedFolder('win-downloads', true),
     close: () => { manager.dispose(); server.close(); },
   };

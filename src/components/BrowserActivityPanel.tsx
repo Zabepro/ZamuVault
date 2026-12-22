@@ -1,4 +1,4 @@
-import { CheckCheck, CircleCheck, Lock, LogOut, RefreshCw, ScanEye, UserRound } from 'lucide-react';
+import { CheckCheck, ChevronDown, CircleCheck, Lock, LogOut, RefreshCw, ScanEye, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import type { BrowserProfileAction } from '../shared/browserSignOut';
 import { BrowserSignOutModal } from './BrowserSignOutModal';
@@ -14,7 +14,7 @@ interface BrowserActivityPanelProps {
   reviewTarget?: string;
   onToggleAutoDetect: (enabled: boolean) => void;
   onRefresh: () => void;
-  onClearSession: (id: string) => void;
+  onClearSessions: (ids: string[]) => void;
   onClearAll: () => void;
   onOpenProfile: (id: string, action: BrowserProfileAction) => Promise<boolean>;
   busy: boolean;
@@ -25,6 +25,30 @@ const BROWSERS: Array<[BrowserKind, string]> = [
   ['edge', 'Microsoft Edge'],
 ];
 
+/** All accounts of one browser profile: signing out works on the whole profile. */
+interface ProfileGroup {
+  key: string;
+  accounts: BrowserAccountSummary[];
+  open: boolean;
+  status: BrowserAccountSummary['status'];
+}
+
+function groupProfiles(sessions: BrowserAccountSummary[]): ProfileGroup[] {
+  const groups = new Map<string, BrowserAccountSummary[]>();
+  for (const session of sessions) {
+    const key = `${session.browser}:${session.profileFolder}`;
+    groups.set(key, [...(groups.get(key) ?? []), session]);
+  }
+  return [...groups].map(([key, accounts]) => ({
+    key,
+    accounts,
+    open: accounts.some((account) => account.open),
+    status: accounts.some((account) => account.status === 'detected')
+      ? 'detected'
+      : accounts.some((account) => account.status === 'cleared') ? 'cleared' : 'idle',
+  }));
+}
+
 export function BrowserActivityPanel({
   dict,
   lang,
@@ -32,38 +56,56 @@ export function BrowserActivityPanel({
   reviewTarget,
   onToggleAutoDetect,
   onRefresh,
-  onClearSession,
+  onClearSessions,
   onClearAll,
   onOpenProfile,
   busy,
 }: BrowserActivityPanelProps) {
-  // The session being signed out; kept after a re-check so the dialog can confirm it is gone.
-  const [signOut, setSignOut] = useState<BrowserAccountSummary | null>(null);
-  const liveSignOut = signOut ? browsers.sessions.find((session) => session.id === signOut.id) : undefined;
+  // The profile being signed out; its accounts are kept, so the dialog can show which ones are gone.
+  const [signOut, setSignOut] = useState<BrowserAccountSummary[] | null>(null);
   const t = dict.browsers;
   const locale = lang === 'sw' ? 'sw-TZ' : 'en-US';
-  const detectedCount = browsers.sessions.filter((session) => session.status === 'detected').length;
+  const [showIdle, setShowIdle] = useState(false);
+  // Profiles on screen first, then those opened earlier in this shift. The rest exist on this computer only.
+  const profiles = groupProfiles(browsers.sessions);
+  const used = profiles
+    .filter((profile) => profile.status !== 'idle')
+    .sort((a, b) => Number(b.open) - Number(a.open));
+  const idle = profiles.filter((profile) => profile.status === 'idle');
+  const isTarget = (profile: ProfileGroup) => profile.accounts.some((account) => account.id === reviewTarget);
+  const rows = showIdle || idle.some(isTarget) ? [...used, ...idle] : used;
+  const detectedCount = profiles.filter((profile) => profile.status === 'detected').length;
   const checkedText = browsers.lastCheckedAt
     ? fill(dict.ui.lastChecked, { time: formatRelativeTime(browsers.lastCheckedAt, locale) })
     : dict.ui.notChecked;
 
   return (
     <div className="@container space-y-6">
-      <div className="grid gap-6 @4xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        {/* Browser status */}
-        <section aria-labelledby="browsers-status-heading" className="zv-card p-5 sm:p-6">
+      {/* Browser status and detection */}
+      <section aria-labelledby="browsers-status-heading" className="zv-card overflow-hidden">
+        <div className="p-5 sm:p-6">
           <SectionHeader
             id="browsers-status-heading"
-            title={t.title}
-            description={checkedText}
+            icon={ScanEye}
+            tone={browsers.autoDetectEnabled ? 'accent' : 'neutral'}
+            title={dict.ui.detectionTitle}
+            description={`${dict.ui.detectionDesc} ${checkedText}`}
             actions={
-              <button type="button" disabled={busy} onClick={onRefresh} className="zv-btn zv-sm">
-                <RefreshCw size={15} aria-hidden="true" />
-                {t.refreshBtn}
-              </button>
+              <>
+                <button type="button" disabled={busy} onClick={onRefresh} className="zv-btn zv-sm">
+                  <RefreshCw size={15} aria-hidden="true" />
+                  {t.refreshBtn}
+                </button>
+                <Switch
+                  checked={browsers.autoDetectEnabled}
+                  label={t.autoDetectLabel}
+                  disabled={busy}
+                  onChange={onToggleAutoDetect}
+                />
+              </>
             }
           />
-          <div className="mt-5 grid gap-3">
+          <div className="mt-5 grid gap-3 @2xl:grid-cols-2">
             {BROWSERS.map(([kind, label]) => {
               const browser = browsers[kind];
               const id = 'browser-' + kind;
@@ -87,8 +129,19 @@ export function BrowserActivityPanel({
                   <BrowserIcon kind={kind} size={36} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-ink">{label}</p>
+                    {browsers.autoDetectEnabled && browser.running && (
+                      <p className="truncate text-xs font-semibold text-ink-2">
+                        {browser.openProfiles?.length
+                          ? fill(t.openProfilesLine, { names: browser.openProfiles.map((profile) => profile.name).join(', ') })
+                          : t.guestWindow}
+                      </p>
+                    )}
                     <p className="text-xs text-ink-3">
-                      {browser.installed ? browser.activeProfilesCount === 1 ? dict.ui.profilesCountOne : fill(dict.ui.profilesCount, { n: browser.activeProfilesCount }) : t.missingLabel}
+                      {!browser.installed
+                        ? t.missingLabel
+                        : browser.knownProfilesCount === 1
+                          ? t.knownProfilesOne
+                          : fill(t.knownProfiles, { n: browser.knownProfilesCount ?? 0 })}
                     </p>
                   </div>
                   <span className="zv-badge" data-tone={tone}>{status}</span>
@@ -96,41 +149,19 @@ export function BrowserActivityPanel({
               );
             })}
           </div>
-          <ul className="mt-4 space-y-1 text-xs leading-relaxed text-ink-3">
-            <li>{t.webAppsHint}</li>
-            <li>{t.downloadsHint}</li>
-          </ul>
-        </section>
-
-        {/* Detection and privacy */}
-        <section aria-labelledby="browser-privacy-heading" className="zv-card p-5 sm:p-6">
-          <SectionHeader
-            id="browser-privacy-heading"
-            icon={ScanEye}
-            tone={browsers.autoDetectEnabled ? 'accent' : 'neutral'}
-            title={dict.ui.detectionTitle}
-            description={dict.ui.detectionDesc}
-            actions={
-              <Switch
-                checked={browsers.autoDetectEnabled}
-                label={t.autoDetectLabel}
-                disabled={busy}
-                onChange={onToggleAutoDetect}
-              />
-            }
-          />
-          <ul className="mt-5 space-y-2.5">
+        </div>
+        <div className="space-y-2.5 border-t border-line bg-surface-2 px-5 py-3.5 sm:px-6">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
             {t.neverReadList.map((item) => (
-              <li key={item} className="flex items-center gap-2.5 text-sm text-ink-2">
-                <span className="zv-tile h-7 w-7 rounded-lg" data-tone="ok">
-                  <Lock size={14} aria-hidden="true" />
-                </span>
+              <li key={item} className="flex items-center gap-1.5 text-[13px] font-medium text-ink-2">
+                <Lock size={13} aria-hidden="true" className="shrink-0 text-ok" />
                 {item}
               </li>
             ))}
           </ul>
-        </section>
-      </div>
+          <p className="text-xs leading-relaxed text-ink-3">{t.webAppsHint} {t.downloadsHint}</p>
+        </div>
+      </section>
 
       {/* Profiles */}
       <section aria-labelledby="browsers-profiles-heading" className="zv-card overflow-hidden">
@@ -146,9 +177,13 @@ export function BrowserActivityPanel({
             </button>
           )}
         </div>
-        {browsers.sessions.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="border-t border-line">
-            <EmptyState icon={UserRound} title={t.emptyTitle} description={t.emptyDesc} />
+            <EmptyState
+              icon={UserRound}
+              title={idle.length > 0 ? t.noneOpenTitle : t.emptyTitle}
+              description={idle.length > 0 ? t.noneOpenDesc : t.emptyDesc}
+            />
           </div>
         ) : (
           <div className="overflow-x-auto border-t border-line">
@@ -162,79 +197,93 @@ export function BrowserActivityPanel({
                 </tr>
               </thead>
               <tbody>
-                {browsers.sessions.map((session) => (
-                  <tr
-                    key={session.id}
-                    id={'review-' + session.id}
-                    tabIndex={reviewTarget === session.id ? -1 : undefined}
-                    className={reviewTarget === session.id ? 'review-highlight' : undefined}
-                  >
-                    <td className="w-full max-w-0 min-w-52">
-                      <div className="flex items-center gap-3">
-                        <BrowserIcon kind={session.browser} size={26} />
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-ink">{session.profileName}</p>
-                          <p className="truncate text-xs text-ink-3">{session.browserLabel} · {session.profileFolder}</p>
+                {rows.map((profile) => {
+                  const [first] = profile.accounts;
+                  const target = isTarget(profile);
+                  return (
+                    <tr
+                      key={profile.key}
+                      id={target ? 'review-' + reviewTarget : undefined}
+                      tabIndex={target ? -1 : undefined}
+                      className={target ? 'review-highlight' : undefined}
+                    >
+                      <td className="w-full max-w-0 min-w-44">
+                        <div className="flex items-center gap-3">
+                          <BrowserIcon kind={first.browser} size={28} />
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-ink">{first.profileName}</p>
+                            <p className="truncate text-xs text-ink-3">{first.browserLabel} · {first.profileFolder}</p>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="hidden font-mono text-xs whitespace-nowrap text-ink-2 @2xl:table-cell">
-                      {session.maskedIdentity || '—'}
-                    </td>
-                    <td>
-                      {session.status === 'detected' ? (
-                        <span className="zv-badge" data-tone="warn">{t.statusDetected}</span>
-                      ) : (
-                        <span className="zv-badge" data-tone="ok"><CircleCheck size={12} aria-hidden="true" />{t.statusCleared}</span>
-                      )}
-                    </td>
-                    <td className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setSignOut(session)}
-                          className="zv-btn-primary zv-sm"
-                        >
-                          <LogOut size={15} aria-hidden="true" />
-                          {t.signOutBtn}
-                        </button>
-                        {session.status === 'detected' ? (
+                      </td>
+                      <td className="hidden font-mono text-xs whitespace-nowrap text-ink-2 @2xl:table-cell">
+                        <ul className="space-y-0.5">
+                          {profile.accounts.map((account) => <li key={account.id}>{account.maskedIdentity || '—'}</li>)}
+                        </ul>
+                      </td>
+                      <td>
+                        <div className="flex flex-col items-start gap-1">
+                          {profile.open && <span className="zv-badge" data-tone="accent"><span className="zv-live-dot" />{t.openNow}</span>}
+                          {profile.status === 'cleared' ? (
+                            <span className="zv-badge" data-tone="ok"><CircleCheck size={12} aria-hidden="true" />{t.statusCleared}</span>
+                          ) : profile.status === 'idle' ? (
+                            <span className="zv-badge">{t.statusIdle}</span>
+                          ) : !profile.open && (
+                            <span className="zv-badge" data-tone="warn">{t.usedInShift}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          {profile.status === 'detected' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => onClearSessions(profile.accounts.map((account) => account.id))}
+                              className="zv-btn-ghost zv-sm"
+                              title={t.clearSessionBtn}
+                              aria-label={`${t.clearSessionBtn}: ${first.profileName}`}
+                            >
+                              <CheckCheck size={15} aria-hidden="true" />
+                              <span className="hidden @4xl:inline">{t.clearSessionBtn}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => onClearSession(session.id)}
-                            className="zv-btn zv-sm"
-                            title={t.clearSessionBtn}
-                            aria-label={t.clearSessionBtn}
+                            onClick={() => setSignOut(profile.accounts)}
+                            className={profile.status === 'idle' ? 'zv-btn zv-sm' : 'zv-btn-primary zv-sm'}
                           >
-                            <CheckCheck size={15} aria-hidden="true" />
-                            <span className="hidden @3xl:inline">{t.clearSessionBtn}</span>
+                            <LogOut size={15} aria-hidden="true" />
+                            {t.signOutBtn}
                           </button>
-                        ) : (
-                          <span className="hidden text-xs whitespace-nowrap text-ink-3 @2xl:inline">{formatRelativeTime(session.detectedAt, locale)}</span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+          </div>
+        )}
+        {idle.length > 0 && (
+          <div className="border-t border-line p-2">
+            <button type="button" aria-expanded={showIdle} onClick={() => setShowIdle((current) => !current)} className="zv-btn-ghost zv-sm w-full justify-center">
+              <ChevronDown size={15} aria-hidden="true" className={`transition-transform ${showIdle ? 'rotate-180' : ''}`} />
+              {showIdle ? t.hideIdle : fill(t.showIdle, { n: idle.length })}
+            </button>
           </div>
         )}
       </section>
 
       {signOut && (
         <BrowserSignOutModal
-          key={signOut.id}
           dict={dict}
-          lang={lang}
-          session={liveSignOut ?? signOut}
-          browserOpen={browsers[signOut.browser].running}
-          signedOut={!liveSignOut && !!browsers.lastCheckedAt}
-          onOpen={(action) => onOpenProfile(signOut.id, action)}
+          accounts={signOut}
+          remainingIds={signOut.filter((account) => browsers.sessions.some((session) => session.id === account.id)).map((account) => account.id)}
+          onOpen={(action) => onOpenProfile(signOut[0].id, action)}
           onMarkReviewed={() => {
-            onClearSession(signOut.id);
+            onClearSessions(signOut.map((account) => account.id));
             setSignOut(null);
           }}
           onRefresh={onRefresh}

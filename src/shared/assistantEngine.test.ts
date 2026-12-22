@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { answer, detectLanguage, rank, replyFor, starters } from './assistant/engine';
+import { answer, detectLanguage, leadAndRest, rank, replyFor, starters } from './assistant/engine';
 import { KNOWLEDGE, type AssistantContext } from './assistant/knowledge';
 
 const ctx: AssistantContext = {
@@ -121,4 +121,79 @@ test('assistant: signing out of a browser and Scan Now have their own answers', 
     ['chrome na edge zinaangaliwa vipi', 'browsers'],
   ];
   for (const [question, expected] of cases) assert.equal(top(question), expected, question);
+});
+
+test('assistant: a question outside ZamuVault gets a kind reply, never a wrong answer', () => {
+  const outside = [
+    'hali ya hewa leo ikoje', 'nani rais wa Tanzania', 'nisaidie kufanya homework ya hesabu', 'printer haifanyi kazi',
+    'password ya wifi ni ipi', 'nifundishe kupika wali', 'what is the capital of France', 'tell me a joke',
+  ];
+  for (const question of outside) {
+    const reply = answer(question, ctx, 'sw');
+    assert.equal(reply.confidence, 'outside', question);
+    assert.equal(reply.related.length, 3, question);
+    assert.doesNotMatch(reply.text, /samahani|sorry/i, question);
+  }
+  // The same words inside a question about ZamuVault still get the real answer.
+  const inside: Array<[string, string]> = [
+    ['ninachapisha ripoti kwenye printer', 'reports'],
+    ['ZamuVault inafanya kazi bila wifi?', 'offline'],
+    ['mtumiaji amesahau ku logout facebook', 'browsers-signout'],
+  ];
+  for (const [question, id] of inside) assert.equal(answer(question, ctx, 'sw').entryId, id, question);
+});
+
+test('assistant: it knows the idea of ZamuVault, not only its pages', () => {
+  const cases: Array<[string, string]> = [
+    ['mfumo huu unafanyaje kazi', 'how-it-works'], ['how does it work', 'how-it-works'],
+    ['nifanye nini sasa', 'next-step'], ['what should i do now', 'next-step'],
+    ['inamfaa nani', 'who-for'], ['faida za zamuvault ni zipi', 'benefits'],
+    ['ni antivirus?', 'compare-antivirus'], ['tofauti yake na ccleaner ni nini', 'compare-other'],
+    ['can it block websites', 'limits'], ['inaona tovuti alizotembelea mtu?', 'limits'],
+    ['nimeona faili silijui', 'suspicious-file'], ['nataka kurudisha faili nililofuta', 'file-restore'],
+    ['nani ametumia kompyuta', 'who-used'], ['umeme ukikatika zamu inapotea?', 'restart'],
+    ['ni bure?', 'cost'], ['nahitaji akaunti?', 'account'], ['hujanielewa', 'not-understood'],
+  ];
+  for (const [question, expected] of cases) assert.equal(answer(question, ctx, 'sw').entryId, expected, question);
+});
+
+test('assistant: advice follows the state of this computer', () => {
+  const during = answer('nifanye nini sasa', ctx, 'sw').text;
+  assert.match(during, /faili 3/);
+  assert.match(during, /Chrome/);
+  assert.match(during, /PIN ya mmiliki/);
+  const calm = answer('nifanye nini sasa', { ...ctx, shiftActive: false, pinEnabled: true }, 'sw').text;
+  assert.match(calm, /1\. Bonyeza \*\*Anza Zamu/);
+  assert.doesNotMatch(calm, /PIN|Chrome|faili 3/);
+});
+
+test('assistant: small typing mistakes, two questions and short follow-ups are understood', () => {
+  assert.equal(answer('mipangilo', ctx, 'sw').entryId, 'settings-tour');
+  assert.equal(answer('vivinajri', ctx, 'sw').entryId, 'browsers');
+
+  const both = answer('ninaanzaje zamu na kuweka pin', ctx, 'sw');
+  assert.match(both.text, /Ninaanzaje zamu\?[\s\S]*PIN ya mmiliki inafanya nini/);
+  assert.equal(answer('nataka kumaliza zamu na kukabidhi kompyuta', ctx, 'sw').entryId, 'shift-end');
+
+  const start = replyFor('shift-start', ctx, 'sw')!;
+  assert.equal(answer('zaidi', ctx, 'sw', 'shift-start').text, leadAndRest(start.text).rest);
+  assert.equal(answer('nipeleke', ctx, 'sw', 'reports').action?.kind, 'section');
+  const english = answer('kwa kiingereza', ctx, 'sw', 'shift-start');
+  assert.equal(english.lang, 'en');
+  assert.equal(english.text, replyFor('shift-start', ctx, 'en')!.text);
+  assert.equal(answer('zaidi', ctx, 'sw').confidence, 'none');
+});
+
+test('assistant: every answer starts short and keeps the rest one press away', () => {
+  assert.deepEqual(leadAndRest('Moja kwa moja, sentensi hii ina urefu wa kutosha kusimama yenyewe kabisa.\n\nZaidi.'),
+    { lead: 'Moja kwa moja, sentensi hii ina urefu wa kutosha kusimama yenyewe kabisa.', rest: 'Zaidi.' });
+  assert.deepEqual(leadAndRest('Fanya hivi:\n\n1. A\n2. B\n\nKumbuka.'), { lead: 'Fanya hivi:\n\n1. A\n2. B', rest: 'Kumbuka.' });
+  for (const entry of KNOWLEDGE) {
+    for (const lang of ['sw', 'en'] as const) {
+      const { text } = replyFor(entry.id, ctx, lang)!;
+      const { lead, rest } = leadAndRest(text);
+      assert.equal([lead, rest].filter(Boolean).join('\n\n'), text, entry.id);
+      assert.doesNotMatch(lead, /:(\*\*)?$/, `${entry.id} ${lang}`);
+    }
+  }
 });

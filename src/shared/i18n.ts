@@ -1,5 +1,4 @@
-import type { ActionErrorCode, Language } from './types';
-import type { AssistantTopic } from './assistant/knowledge';
+import type { ActionErrorCode, ActivityKind, Language, SettingId } from './types';
 
 export interface Dictionary {
   appName: string;
@@ -43,10 +42,18 @@ export interface Dictionary {
     title: string;
     empty: string;
     markAllRead: string;
+    clearAll: string;
+    clearOne: string;
+    clearHint: string;
+    whileClosedTitle: string;
+    betweenShiftsTitle: string;
+    filesCount: string;
     newFileTitle: string;
     newFolderTitle: string;
     newInstallerTitle: string;
     newAppTitle: string;
+    appUninstalledTitle: string;
+    settingChangedTitle: string;
     browserAccountTitle: string;
     browserActivityTitle: string;
     browserOpenedTitle: string;
@@ -68,6 +75,9 @@ export interface Dictionary {
     filterKept: string;
     filterDeleted: string;
     colName: string;
+    allFolders: string;
+    watchingTitle: string;
+    manageFolders: string;
     colLocation: string;
     colDetectedAt: string;
     colSize: string;
@@ -76,6 +86,11 @@ export interface Dictionary {
     statusPending: string;
     statusKept: string;
     statusDeleted: string;
+    whileClosedBadge: string;
+    betweenBadge: string;
+    betweenNote: string;
+    watchAlso: string;
+    whileClosedNote: string;
     actionKeep: string;
     actionDelete: string;
     actionTrust: string;
@@ -115,6 +130,15 @@ export interface Dictionary {
     actionTrust: string;
     actionRemove: string;
     emptyTitle: string;
+    uninstalledLabel: string;
+    uninstalledDesc: string;
+    statTotal: string;
+    statSettings: string;
+    statSettingsDone: string;
+    statSettingsLeft: string;
+    statRisk: string;
+    ackBtn: string;
+    ackDone: string;
     emptyDesc: string;
   };
   browsers: {
@@ -144,26 +168,49 @@ export interface Dictionary {
     clearSessionBtn: string;
     emptyTitle: string;
     emptyDesc: string;
+    openNow: string;
+    openProfilesLine: string;
+    knownProfiles: string;
+    knownProfilesOne: string;
+    guestWindow: string;
+    usedInShift: string;
+    statusIdle: string;
+    noneOpenTitle: string;
+    noneOpenDesc: string;
+    showIdle: string;
+    hideIdle: string;
     signOutBtn: string;
     signOutTitle: string;
-    signOutDesc: string;
-    detectedAtLabel: string;
-    syncOn: string;
-    browserOpenNow: string;
-    actionAccountTitle: string;
-    actionAccountDesc: string;
-    actionWebTitleChrome: string;
-    actionWebTitleEdge: string;
-    actionWebDescChrome: string;
-    actionWebDescEdge: string;
+    accountsCount: string;
+    accountsCountOne: string;
+    stepWeb: string;
+    stepBrowser: string;
+    stepDone: string;
+    webTitle: string;
+    webDesc: string;
+    webOpen: string;
+    webNext: string;
+    accountTitle: string;
+    accountSteps1: string;
+    accountSteps2: string;
+    accountSteps3Chrome: string;
+    accountSteps3Edge: string;
+    accountOpen: string;
+    accountNext: string;
+    openAgain: string;
+    back: string;
+    doneTitle: string;
+    doneDesc: string;
+    finish: string;
+    stillTitle: string;
+    stillDesc: string;
+    markAnyway: string;
+    moreOptions: string;
     actionClearTitle: string;
     actionClearDesc: string;
     openBtn: string;
-    openedLabel: string;
     guestTipTitle: string;
     guestTipDesc: string;
-    signOutDone: string;
-    signedOutConfirmed: string;
     closeBtn: string;
   };
   scan: {
@@ -217,6 +264,12 @@ export interface Dictionary {
     warningModalDesc: string;
     warningCancelBtn: string;
     warningLockNowBtn: string;
+    warningLocking: string;
+    warningHint: string;
+    warningSecond: string;
+    warningSeconds: string;
+    warningSoundOn: string;
+    warningSoundOff: string;
     lockedScreenTitle: string;
     lockedScreenWindowsDesc: string;
     lockedScreenSessionDesc: string;
@@ -237,6 +290,11 @@ export interface Dictionary {
     howEndTitle: string;
     howEnd: string;
     statusReady: string;
+    statusAlmost: string;
+    almostDesc: string;
+    browsersReview: string;
+    foldersCount: string;
+    foldersOne: string;
     statusWaitingOne: string;
     statusWaitingMany: string;
     statusStandby: string;
@@ -300,25 +358,14 @@ export interface Dictionary {
     checkBtn: string;
     checkingBtn: string;
     upToDateTitle: string;
-    upToDateDesc: string;
     checkedAt: string;
     neverChecked: string;
-    availableTitle: string;
     availableTitleGeneric: string;
-    availableHeroTitle: string;
-    versionLine: string;
     availableDesc: string;
-    newBadge: string;
     updateBtn: string;
-    laterBtn: string;
-    stepDownload: string;
-    stepInstall: string;
-    stepRestart: string;
     downloadingTitle: string;
     installingTitle: string;
     restartingTitle: string;
-    restartingDesc: string;
-    safeNote: string;
     shiftNote: string;
     canceledMsg: string;
     errorTitle: string;
@@ -329,34 +376,20 @@ export interface Dictionary {
     notSupportedDesc: string;
     iconLabel: string;
     iconProgress: string;
-    pillLabel: string;
-    pillRestarting: string;
-    drawerTitle: string;
     whatsNewTitle: string;
-    whatsNewSubtitle: string;
     whatsNewBtn: string;
     whatsNewLink: string;
     autoCheckNote: string;
   };
   assistant: {
     title: string;
-    subtitle: string;
     launcherLabel: string;
-    launcherShort: string;
     welcomeTitle: string;
-    welcomeDesc: string;
     placeholder: string;
     send: string;
+    more: string;
     newChat: string;
     typing: string;
-    relatedTitle: string;
-    tryTheseTitle: string;
-    footnote: string;
-    /** Shown one after another while the Assistant prepares an answer. */
-    thinkingSteps: [string, string, string];
-    popularTitle: string;
-    statusOnline: string;
-    topics: Record<AssistantTopic, string>;
   };
   wizard: {
     title: string;
@@ -375,6 +408,15 @@ export interface Dictionary {
     executeBtn: string;
     nothingPending: string;
   };
+  startShift: {
+    desc: string;
+    question: string;
+    optional: string;
+    placeholder: string;
+    hint: string;
+    recent: string;
+    holder: string;
+  };
   history: {
     title: string;
     empty: string;
@@ -385,6 +427,66 @@ export interface Dictionary {
     currentTitle: string;
     endedLabel: string;
     locksLabel: string;
+    lockedShort: string;
+    lockedTitle: string;
+    lockedDesc: string;
+    unlockBtn: string;
+    lockBtn: string;
+    openNote: string;
+  };
+  records: {
+    title: string;
+    desc: string;
+    pastDesc: string;
+    empty: string;
+    noneForShift: string;
+    andMore: string;
+    viewAll: string;
+    viewBtn: string;
+    backToCurrent: string;
+    all: string;
+    files: string;
+    apps: string;
+    browsers: string;
+    computer: string;
+    privacy: string;
+    showMore: string;
+    colTime: string;
+    colEvent: string;
+    colDetail: string;
+    kinds: Record<ActivityKind, string>;
+  };
+  system: {
+    title: string;
+    desc: string;
+    waiting: string;
+    inactive: string;
+    on: string;
+    off: string;
+    standard: string;
+    programs: string;
+    lines: string;
+    levelOk: string;
+    levelRisk: string;
+    levelInfo: string;
+    changed: string;
+    reviewed: string;
+    changedTo: string;
+    contentChanged: string;
+    added: string;
+    removed: string;
+    reviewBtn: string;
+    openBtn: string;
+    riskSummary: string;
+    allGood: string;
+    checkTitle: string;
+    checkDone: string;
+    checkReviewed: string;
+    checkOne: string;
+    checkMany: string;
+    wizardLabel: string;
+    names: Record<SettingId, string>;
+    hints: Record<SettingId, string>;
   };
   report: {
     documentTitle: string;
@@ -411,6 +513,32 @@ export interface Dictionary {
     footer: string;
     exportCsv: string;
     printPdf: string;
+    savePdf: string;
+    print: string;
+    previewTitle: string;
+    previewDesc: string;
+    include: string;
+    partFiles: string;
+    partApps: string;
+    partBrowsers: string;
+    partHistory: string;
+    partSignatures: string;
+    browsersTitle: string;
+    noBrowsers: string;
+    browsersOff: string;
+    colAccount: string;
+    reference: string;
+    started: string;
+    state: string;
+    attention: string;
+    allReviewed: string;
+    closedPeriods: string;
+    signaturesTitle: string;
+    handedOver: string;
+    received: string;
+    signName: string;
+    signature: string;
+    signDate: string;
     savedTo: string;
     saveFailed: string;
     clearHistoryButton: string;
@@ -445,17 +573,30 @@ export interface Dictionary {
     termsAgree: string;
     pinTitle: string;
     pinDesc: string;
-    pinSkip: string;
-    pinSave: string;
     pinAlreadySet: string;
     doneTitle: string;
     doneDesc: string;
+    themeQuestion: string;
+    foldersTitle: string;
+    foldersDesc: string;
+    foldersNone: string;
+    lockTitle: string;
+    lockDesc: string;
+    lockOff: string;
+    lockOffNote: string;
+    lockAfter: string;
+    recommended: string;
+    pinEmptyHint: string;
+    windowsTitle: string;
+    windowsDesc: string;
+    windowsOn: string;
+    windowsOff: string;
+    changeBtn: string;
+    startupLabel: string;
+    startupHint: string;
     shortcutLabel: string;
     shortcutHint: string;
-    doneLanguage: string;
-    doneTerms: string;
     doneTermsValue: string;
-    donePin: string;
     donePinOn: string;
     donePinOff: string;
   };
@@ -645,10 +786,18 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       title: 'Arifa',
       empty: 'Hakuna tukio jipya katika zamu hii. Faili mpya, programu mpya na akaunti zinazoingia kwenye vivinjari zitaonekana hapa.',
       markAllRead: "Weka zote kama zimesomwa",
+      clearAll: 'Futa arifa zote',
+      clearOne: 'Futa arifa hii',
+      clearHint: 'Kufuta arifa hakufuti faili wala programu.',
+      whileClosedTitle: 'Zilihifadhiwa ZamuVault ikiwa imezimwa',
+      betweenShiftsTitle: 'Zilihifadhiwa kabla ya zamu hii',
+      filesCount: 'Faili {n}',
       newFileTitle: 'Faili mpya kwenye {folder}',
       newFolderTitle: 'Folda mpya kwenye {folder}',
       newInstallerTitle: 'Kisakinishi kimehifadhiwa kwenye {folder}',
       newAppTitle: 'Programu mpya imesakinishwa',
+      appUninstalledTitle: 'Programu imeondolewa kwenye Windows',
+      settingChangedTitle: 'Mpangilio wa Windows umebadilika',
       browserAccountTitle: 'Akaunti imeingia kwenye {browser}',
       browserActivityTitle: 'Akaunti imeingia kwenye kivinjari',
       browserOpenedTitle: 'Kivinjari kimefunguliwa',
@@ -669,6 +818,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       filterKept: 'Zilizohifadhiwa',
       filterDeleted: 'Zilizofutwa',
       colName: 'Faili',
+      allFolders: 'Folda zote',
+      watchingTitle: 'Folda zinazofuatiliwa',
+      manageFolders: 'Badilisha folda',
       colLocation: 'Mahali (Path)',
       colDetectedAt: 'Muda',
       colSize: 'Ukubwa',
@@ -677,6 +829,11 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       statusPending: 'Inasubiri',
       statusKept: "Imeachwa",
       statusDeleted: "Imeondolewa",
+      whileClosedBadge: 'Wakati imezimwa',
+      betweenBadge: 'Kabla ya zamu hii',
+      betweenNote: 'Faili {n} zilihifadhiwa baada ya zamu iliyopita kuisha na kabla ya hii kuanza. Zimewekewa alama hapa chini.',
+      watchAlso: 'Fuatilia na {names}',
+      whileClosedNote: 'ZamuVault haikuwa inafanya kazi {from} – {to}. Faili {n} zilihifadhiwa wakati huo na zimewekewa alama hapa chini.',
       actionKeep: "Iache",
       actionDelete: "Ondoa",
       actionTrust: "Amini jina hili",
@@ -716,6 +873,15 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       actionTrust: 'Amini',
       actionRemove: 'Ondoa',
       emptyTitle: 'Hakuna programu mpya zilizowekwa',
+      uninstalledLabel: 'Imeondolewa kwenye Windows',
+      uninstalledDesc: 'Ilikuwepo zamu ilipoanza',
+      statTotal: 'Programu za zamu hii',
+      statSettings: 'Mipangilio iliyobadilika',
+      statSettingsDone: 'yote imekaguliwa',
+      statSettingsLeft: 'inasubiri: {n}',
+      statRisk: 'Mipangilio isiyo salama',
+      ackBtn: 'Nimeona',
+      ackDone: 'Imekaguliwa',
       emptyDesc: 'Programu za MSI, MSIX, EXE, au visakinishi vipya vitaonekana hapa.',
     },
     browsers: {
@@ -749,26 +915,49 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       clearSessionBtn: "Weka kama imekaguliwa",
       emptyTitle: 'Hakuna wasifu wa kivinjari uliogunduliwa',
       emptyDesc: 'Ufuatiliaji ukiwashwa, hapa huonekana wasifu wa Chrome na Edge ambao taarifa zake zinapatikana kwenye Windows hii.',
+      openNow: 'Wazi sasa',
+      openProfilesLine: 'Wazi: {names}',
+      knownProfiles: 'Wasifu {n} kwenye kompyuta hii',
+      knownProfilesOne: 'Wasifu 1 kwenye kompyuta hii',
+      guestWindow: 'Dirisha la mgeni au lisilo na wasifu',
+      usedInShift: 'Ilifunguliwa kwenye zamu hii',
+      statusIdle: 'Haijafunguliwa',
+      noneOpenTitle: 'Hakuna wasifu uliofunguliwa kwenye zamu hii',
+      noneOpenDesc: 'Mtu akifungua Chrome au Edge, wasifu anaoutumia utaonekana hapa.',
+      showIdle: 'Onyesha wasifu {n} ambao haujafunguliwa',
+      hideIdle: 'Ficha wasifu ambao haujafunguliwa',
       signOutBtn: 'Toka',
-      signOutTitle: 'Toka kwenye wasifu huu',
-      signOutDesc: 'ZamuVault inafungua {browser} kwenye wasifu huu ili mtumiaji atoke pale pale. ZamuVault haioni manenosiri, cookies wala historia.',
-      detectedAtLabel: 'Imeonekana {time}',
-      syncOn: 'Usawazishaji umewashwa',
-      browserOpenNow: 'Kivinjari kiko wazi sasa',
-      actionAccountTitle: 'Ondoa akaunti kwenye kivinjari',
-      actionAccountDesc: 'Inafungua dirisha la wasifu huu. Bofya picha ya wasifu juu kulia, kisha chagua kutoka (Sign out).',
-      actionWebTitleChrome: 'Toka kwenye Google mtandaoni',
-      actionWebTitleEdge: 'Toka kwenye Microsoft mtandaoni',
-      actionWebDescChrome: 'Mbofyo mmoja: inatoa Gmail, YouTube na huduma zingine za Google kwenye wasifu huu.',
-      actionWebDescEdge: 'Mbofyo mmoja: inatoa Outlook, Bing na huduma zingine za Microsoft kwenye wasifu huu.',
+      signOutTitle: 'Toka kwenye {browser}',
+      accountsCount: 'Akaunti {n}',
+      accountsCountOne: 'Akaunti 1',
+      stepWeb: 'Mtandaoni',
+      stepBrowser: 'Kwenye kivinjari',
+      stepDone: 'Uhakiki',
+      webTitle: 'Toka kwenye huduma za {provider}',
+      webDesc: 'Kitufe kinafungua ukurasa rasmi wa {provider} kwenye wasifu huu na kukutoa kwenye {services}. Kisha rudi hapa.',
+      webOpen: 'Toka sasa',
+      webNext: 'Nimetoka, endelea',
+      accountTitle: 'Ondoa akaunti kwenye {browser}',
+      accountSteps1: 'Bonyeza "Fungua {browser}" hapa chini.',
+      accountSteps2: 'Kwenye dirisha hilo, bofya picha ya wasifu juu kulia.',
+      accountSteps3Chrome: 'Chagua "Sign out". Kama haipo, chagua "Turn off sync".',
+      accountSteps3Edge: 'Chagua "Manage profile settings", kisha "Sign out".',
+      accountOpen: 'Fungua {browser}',
+      accountNext: 'Nimemaliza, hakiki',
+      openAgain: 'Fungua tena',
+      back: 'Rudi',
+      doneTitle: 'Umetoka',
+      doneDesc: 'Hakuna akaunti inayoonekana tena kwenye wasifu huu. Kutoka kwenye tovuti nyingine kama Facebook, tumia "Chaguo zaidi".',
+      finish: 'Maliza',
+      stillTitle: 'Bado kuna akaunti kwenye wasifu huu',
+      stillDesc: '{browser} huchukua sekunde chache kusasisha, na hapa patabadilika penyewe. Ikibaki hivi, rudia hatua ya 2.',
+      markAnyway: 'Weka kama imekaguliwa',
+      moreOptions: 'Chaguo zaidi',
       actionClearTitle: 'Futa data ya kuvinjari',
-      actionClearDesc: 'Inafungua dirisha la wasifu huu. Bonyeza Ctrl + Shift + Delete, chagua "Cookies" na "Muda wote", kisha futa. Inatoa tovuti zote, kama Facebook na Instagram.',
+      actionClearDesc: 'Inakutoa kwenye tovuti zote, kama Facebook na Instagram. Bonyeza Fungua, kisha Ctrl + Shift + Delete, chagua "Cookies" na "All time", halafu futa.',
       openBtn: 'Fungua',
-      openedLabel: 'Imefunguliwa',
       guestTipTitle: 'Kidokezo kwa watumiaji wa muda',
       guestTipDesc: 'Mpe mteja dirisha la Mgeni (Chrome) au InPrivate (Edge). Akilifunga, akaunti na historia yake hufutika zenyewe.',
-      signOutDone: 'Nimemaliza, weka kama imekaguliwa',
-      signedOutConfirmed: 'Akaunti haionekani tena kwenye wasifu huu.',
       closeBtn: 'Funga',
     },
     scan: {
@@ -818,10 +1007,16 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       activityCounting: 'Hakuna matumizi — inahesabu',
       sourceWindows: 'Windows Input',
       sourceSession: 'Kipanya na Kinanda',
-      warningModalTitle: "Skrini itajifunga",
-      warningModalDesc: "Windows itafunga skrini kulinda faragha; kompyuta haitazimwa. Chagua Endelea kutumia PC ili kuahirisha.",
+      warningModalTitle: "Skrini inakaribia kujifunga",
+      warningModalDesc: "Hakuna aliyetumia kompyuta kwa muda. Kazi yako itabaki wazi, na kompyuta haitazimwa.",
       warningCancelBtn: "Endelea kutumia PC",
-      warningLockNowBtn: 'Funga Sasa',
+      warningLockNowBtn: 'Funga sasa',
+      warningLocking: 'Skrini inafungwa...',
+      warningSecond: 'sekunde',
+      warningSeconds: 'sekunde',
+      warningHint: 'Sogeza kipanya au bonyeza kitufe chochote ili kuendelea.',
+      warningSoundOn: 'Sauti imewashwa',
+      warningSoundOff: 'Sauti imezimwa',
       lockedScreenTitle: 'Skrini Imefungwa',
       lockedScreenWindowsDesc: 'Windows imefungwa kulinda faragha ya zamu.',
       lockedScreenSessionDesc: 'Kikao kimefungwa kulinda faragha ya zamu.',
@@ -836,12 +1031,17 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       scanBtn: 'Kagua Sasa',
       howTitle: 'Jinsi ZamuVault inavyosaidia',
       howWatchTitle: 'Fuatilia faili',
-      howWatch: 'Faili mpya kwenye Downloads au folda uliyowasha zinaonekana baada ya kutulia.',
+      howWatch: 'Faili mpya kwenye Downloads, Desktop, Documents na folda nyingine zinaonekana mara zinapohifadhiwa.',
       howLockTitle: 'Funga ikiwa hakuna shughuli',
       howLock: 'Washa kufunga kiotomatiki ili Windows ifunge skrini baada ya muda ulioweka.',
       howEndTitle: 'Maliza zamu',
       howEnd: 'Hifadhi kazi unayohitaji, kagua faili, kisha maliza zamu kabla ya kumkabidhi mtu mwingine.',
       statusReady: 'Tayari kukabidhi',
+      statusAlmost: 'Karibu tayari',
+      almostDesc: 'Kamilisha hatua zilizobaki kwenye orodha hapa chini, kisha maliza zamu.',
+      browsersReview: 'Wasifu {n} haujakaguliwa',
+      foldersCount: 'Folda {n} zinafuatiliwa: {names}',
+      foldersOne: '{names} inafuatiliwa',
       statusWaitingOne: 'Kitu 1 kinasubiri',
       statusWaitingMany: 'Vitu {n} vinasubiri',
       statusStandby: 'Zamu haijaanza',
@@ -867,7 +1067,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       lastLockLabel: 'Ilifungwa mwisho',
       lockReasonManual: 'kwa mkono',
       lockReasonIdle: 'bila matumizi',
-      privacyNote: 'Inaona majina, ukubwa na mahali pa faili mpya tu. Haisomi manenosiri, cookies wala historia ya kivinjari.',
+      privacyNote: 'Inaona majina ya faili, programu, mipangilio ya usalama na wasifu wa vivinjari. Haisomi yaliyomo kwenye faili, manenosiri, cookies wala historia ya kivinjari.',
     },
     settings: {
       chooseFolder: "Chagua folda",
@@ -905,25 +1105,14 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       checkBtn: 'Angalia sasisho',
       checkingBtn: 'Inakagua...',
       upToDateTitle: 'Uko kwenye toleo jipya zaidi',
-      upToDateDesc: 'Hakuna sasisho jipya kwa sasa.',
       checkedAt: 'Ilikaguliwa {time}',
       neverChecked: 'Bado haijakaguliwa',
-      availableTitle: 'ZamuVault {version} iko tayari',
       availableTitleGeneric: 'Sasisho jipya liko tayari',
-      availableHeroTitle: 'ZamuVault imeboreshwa',
-      versionLine: 'ZamuVault {version}',
       availableDesc: 'Sasisha sasa bila kupoteza mipangilio, historia wala zamu inayoendelea.',
-      newBadge: 'Mpya',
       updateBtn: 'Sasisha sasa',
-      laterBtn: 'Baadaye',
-      stepDownload: 'Kupakua kutoka Microsoft Store',
-      stepInstall: 'Kusakinisha toleo jipya',
-      stepRestart: 'Kufungua ZamuVault upya',
       downloadingTitle: 'Inapakua sasisho...',
       installingTitle: 'Inasakinisha sasisho...',
       restartingTitle: 'Sasisho limekamilika',
-      restartingDesc: 'ZamuVault inajifunga na kujifungua upya kwenye toleo jipya.',
-      safeNote: 'Sasisho linatoka Microsoft Store na limesainiwa na Microsoft.',
       shiftNote: 'Kama kuna zamu inayoendelea, itahifadhiwa na kuendelea baada ya sasisho.',
       canceledMsg: 'Sasisho limesitishwa. Unaweza kusasisha wakati wowote.',
       errorTitle: 'Sasisho halijakamilika',
@@ -932,48 +1121,22 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       errorInstall: 'Sasisho halikusakinishwa. Hakikisha chaji na intaneti, kisha ujaribu tena.',
       retryBtn: 'Jaribu tena',
       notSupportedDesc: 'Sasisho la ndani linapatikana kwenye ZamuVault iliyopakuliwa kutoka Microsoft Store.',
-      iconLabel: 'Sasisho jipya linapatikana',
+      iconLabel: 'Sasisho jipya liko tayari. Bofya kusasisha.',
       iconProgress: 'Inasasisha, {percent}%',
-      pillLabel: 'Sasisha',
-      pillRestarting: 'Inafunguka upya',
-      drawerTitle: 'Sasisho la ZamuVault',
-      whatsNewTitle: 'Karibu ZamuVault {version}',
-      whatsNewSubtitle: 'Haya ndiyo mapya katika toleo hili.',
+      whatsNewTitle: 'ZamuVault imesasishwa',
       whatsNewBtn: 'Endelea',
       whatsNewLink: 'Kipya katika toleo hili',
-      autoCheckNote: 'ZamuVault hukagua sasisho yenyewe kila saa 6. Hakuna kinachosakinishwa bila ruhusa yako.',
+      autoCheckNote: 'ZamuVault hukagua sasisho yenyewe angalau kila saa moja. Hakuna kinachosakinishwa bila ruhusa yako.',
     },
     assistant: {
-      title: 'Msaidizi wa ZamuVault',
-      subtitle: 'Anafanya kazi ndani ya kompyuta hii',
-      launcherLabel: 'Msaidizi wa ZamuVault (F1)',
-      launcherShort: 'Msaada',
-      welcomeTitle: 'Habari! Nikusaidie nini leo?',
-      welcomeDesc: 'Niulize chochote kuhusu ZamuVault, kwa Kiswahili au Kiingereza.',
-      placeholder: 'Uliza kuhusu ZamuVault...',
+      title: 'Msaidizi',
+      launcherLabel: 'Msaidizi (F1)',
+      welcomeTitle: 'Habari! Nikusaidie nini?',
+      placeholder: 'Andika swali lako',
       send: 'Tuma',
+      more: 'Zaidi',
       newChat: 'Mazungumzo mapya',
       typing: 'Msaidizi anaandika',
-      relatedTitle: 'Maswali yanayohusiana',
-      tryTheseTitle: 'Jaribu kuuliza',
-      footnote: 'Majibu yanatoka ndani ya ZamuVault. Hakuna kinachotumwa mtandaoni.',
-      thinkingSteps: ['Ninasoma swali lako', 'Ninatafuta kwenye mwongozo wa ZamuVault', 'Ninaandaa jibu'],
-      popularTitle: 'Maswali yanayoulizwa mara nyingi',
-      statusOnline: 'Yuko tayari kukusaidia',
-      topics: {
-        general: 'Jumla',
-        shift: 'Zamu',
-        files: 'Faili',
-        apps: 'Programu',
-        browsers: 'Vivinjari',
-        lock: 'Kujifunga',
-        pin: 'Usalama na PIN',
-        reports: 'Ripoti',
-        updates: 'Sasisho',
-        startup: 'Kuanzisha',
-        privacy: 'Faragha na data',
-        settings: 'Mipangilio',
-      },
     },
     wizard: {
       title: 'Maliza Zamu',
@@ -984,13 +1147,22 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       keepPendingLabel: "Weka faili zote kama zimekaguliwa",
       deletePendingLabel: "Hamisha faili zinazosubiri kwenye Recycle Bin",
       skipFilesLabel: "Acha faili zilivyo",
-      trustAppsLabel: 'Ziweke programu mpya kwenye orodha ya Trusted',
+      trustAppsLabel: 'Ziweke programu mpya kwenye orodha ya vinavyoaminika',
       clearBrowsersLabel: 'Safisha arifa za vikao vya Chrome & Edge',
       lockAfterLabel: 'Funga skrini ya Windows pia (kwa kuondoka mezani)',
       handoverHint: "Skrini ikifungwa, itafunguliwa kupitia Windows.",
       confirmDeleteCheck: "Nathibitisha kuhamisha faili hizi kwenye Recycle Bin.",
       executeBtn: "Maliza zamu",
       nothingPending: 'Hakuna kipengele kipya kinachosubiri.',
+    },
+    startShift: {
+      desc: 'ZamuVault itakumbuka hali ya kompyuta ilivyo sasa, kisha itaonyesha kitakachobadilika.',
+      question: 'Nani anashika zamu?',
+      optional: 'Si lazima',
+      placeholder: 'Jina la mshika zamu',
+      hint: 'Jina linaonekana kwenye ripoti na kumbukumbu za zamu hii. Linabaki kwenye kompyuta hii.',
+      recent: 'Waliotumia karibuni',
+      holder: 'Mshika zamu',
     },
     history: {
       title: 'Historia ya zamu',
@@ -1002,6 +1174,114 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       currentTitle: 'Zamu ya sasa',
       endedLabel: 'Ilimalizika',
       locksLabel: 'Kufuli',
+      lockedShort: 'Kwa PIN',
+      lockedTitle: 'Zamu zilizopita zimefungwa',
+      lockedDesc: 'Zina majina ya watu na ya faili zao, kwa hiyo mmiliki pekee ndiye anayezifungua.',
+      unlockBtn: 'Fungua kwa PIN',
+      lockBtn: 'Funga historia',
+      openNote: 'Mtu yeyote anayetumia kompyuta hii anaweza kuona zamu hizi. Weka PIN ili uone wewe tu.',
+    },
+    records: {
+      title: 'Kumbukumbu za matumizi',
+      desc: 'Kila tukio la zamu hii na saa yake.',
+      pastDesc: 'Zamu iliyomalizika {time}',
+      empty: 'Bado hakuna tukio lililorekodiwa.',
+      noneForShift: 'Zamu hii haina kumbukumbu. Zilianza kuhifadhiwa kwenye toleo 2.0.3.',
+      andMore: 'na nyingine {n}',
+      viewAll: 'Ona kumbukumbu zote',
+      viewBtn: 'Kumbukumbu',
+      backToCurrent: 'Rudi kwenye zamu ya sasa',
+      all: 'Zote',
+      files: 'Faili',
+      apps: 'Programu na mipangilio',
+      browsers: 'Vivinjari',
+      computer: 'Kompyuta',
+      privacy: 'Hurekodi majina na saa tu. Hairekodi tovuti, unachoandika wala yaliyomo kwenye faili.',
+      showMore: 'Onyesha zaidi',
+      colTime: 'Saa',
+      colEvent: 'Tukio',
+      colDetail: 'Maelezo',
+      kinds: {
+        shiftStarted: 'Zamu imeanza',
+        shiftEnded: 'Zamu imemalizika',
+        vaultClosed: 'ZamuVault ilizimwa',
+        vaultOpened: 'ZamuVault imewashwa tena',
+        fileFound: 'Faili mpya',
+        fileKept: 'Faili imeachwa',
+        fileRemoved: 'Faili imeondolewa',
+        appInstalled: 'Programu imesakinishwa',
+        appUninstalled: 'Programu imeondolewa kwenye Windows',
+        appReviewed: 'Programu imekaguliwa',
+        settingChanged: 'Mpangilio wa Windows umebadilika',
+        settingRestored: 'Mpangilio umerudi kama ulivyokuwa',
+        settingReviewed: 'Mabadiliko yamekaguliwa',
+        browserOpened: 'Kivinjari kimefunguliwa',
+        browserClosed: 'Kivinjari kimefungwa',
+        accountSignedIn: 'Akaunti imeingia',
+        accountSignedOut: 'Akaunti imetoka',
+        browserReviewed: 'Wasifu umekaguliwa',
+        screenLocked: 'Skrini imefungwa',
+        screenUnlocked: 'Skrini imefunguliwa',
+        computerSlept: 'Kompyuta imelala',
+        computerWoke: 'Kompyuta imeamka',
+        folderOn: 'Folda imeanza kufuatiliwa',
+        folderOff: 'Folda imeacha kufuatiliwa',
+        pinFailed: 'PIN isiyo sahihi imeingizwa',
+      },
+    },
+    system: {
+      title: 'Mipangilio ya usalama ya Windows',
+      desc: 'Inalinganishwa na ilivyokuwa zamu ilipoanza. ZamuVault haibadilishi chochote yenyewe.',
+      waiting: 'Inasoma mipangilio ya Windows...',
+      inactive: 'Anza zamu ili mipangilio ya usalama ianze kufuatiliwa.',
+      on: 'Imewashwa',
+      off: 'Imezimwa',
+      standard: 'Ya kawaida',
+      programs: 'Programu {n}',
+      lines: 'Mistari {n} imeongezwa',
+      levelOk: 'Sawa',
+      levelRisk: 'Si salama',
+      levelInfo: 'Imewekwa mahususi',
+      changed: 'Imebadilika kwenye zamu hii',
+      reviewed: 'Imekaguliwa',
+      changedTo: 'Imebadilika: {from} → {to}',
+      contentChanged: 'Maelezo yake yamebadilika',
+      added: 'Imeongezwa: {names}',
+      removed: 'Imeondolewa: {names}',
+      reviewBtn: 'Nimeona',
+      openBtn: 'Fungua Windows',
+      riskSummary: 'Zisizo salama: {n}',
+      allGood: 'Zote ziko sawa',
+      checkTitle: 'Mipangilio ya Windows',
+      checkDone: 'Haijabadilika tangu zamu ianze',
+      checkReviewed: 'Mabadiliko yote yamekaguliwa',
+      checkOne: 'Mpangilio 1 umebadilika',
+      checkMany: 'Mipangilio {n} imebadilika',
+      wizardLabel: 'Nimeona mabadiliko ya mipangilio ya Windows',
+      names: {
+        firewall: 'Firewall ya Windows',
+        antivirus: 'Kinga ya virusi',
+        tamper: 'Ulinzi wa Defender (Tamper Protection)',
+        uac: 'Ruhusa kabla ya mabadiliko (UAC)',
+        remoteDesktop: 'Kuingia kwa mbali (Remote Desktop)',
+        startup: 'Programu zinazojiwasha',
+        proxy: 'Proxy ya intaneti',
+        dns: 'Seva za DNS',
+        hosts: 'Faili la hosts',
+        defaultBrowser: 'Kivinjari chaguo-msingi',
+      },
+      hints: {
+        firewall: 'Huzuia miunganisho isiyotakiwa kutoka kwenye mtandao.',
+        antivirus: 'Hukagua faili zinazopakuliwa na kufunguliwa.',
+        tamper: 'Huzuia virusi na programu nyingine kuizima kinga ya virusi.',
+        uac: 'Windows huuliza kabla programu haijabadilisha mfumo.',
+        remoteDesktop: 'Ikiwashwa, mtu anaweza kuitumia kompyuta akiwa mbali.',
+        startup: 'Programu zinazofunguka zenyewe Windows ikiwaka.',
+        proxy: 'Hupitisha intaneti yote kwenye kompyuta nyingine.',
+        dns: 'Huamua tovuti zinapatikana wapi.',
+        hosts: 'Inaweza kuelekeza tovuti mahali pengine.',
+        defaultBrowser: 'Hufungua viungo vya tovuti.',
+      },
     },
     report: {
       documentTitle: 'Ripoti ya zamu',
@@ -1028,6 +1308,32 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       footer: 'Ripoti hii imetengenezwa kwenye kompyuta hii na ZamuVault. Data haikutumwa mtandaoni.',
       exportCsv: 'Hifadhi CSV',
       printPdf: 'Chapisha / PDF',
+      savePdf: 'Hifadhi PDF',
+      print: 'Chapisha',
+      previewTitle: 'Ripoti kabla ya kuchapisha',
+      previewDesc: 'Chagua sehemu unazotaka, kisha chapisha au hifadhi PDF.',
+      include: 'Sehemu za kuweka',
+      partFiles: 'Faili',
+      partApps: 'Programu',
+      partBrowsers: 'Vivinjari',
+      partHistory: 'Historia ya zamu',
+      partSignatures: 'Sahihi za makabidhiano',
+      browsersTitle: 'Vivinjari vilivyotumika kwenye zamu hii',
+      noBrowsers: 'Hakuna wasifu wa kivinjari uliofunguliwa kwenye zamu hii.',
+      browsersOff: 'Ufuatiliaji wa vivinjari umezimwa.',
+      colAccount: 'Akaunti',
+      reference: 'Namba ya ripoti',
+      started: 'Ilianza',
+      state: 'Hali',
+      attention: 'Vitu {n} bado vinasubiri ukaguzi kabla ya makabidhiano.',
+      allReviewed: 'Kila kitu kimekaguliwa. Kompyuta iko tayari kukabidhiwa.',
+      closedPeriods: 'ZamuVault haikuwa inafanya kazi: {list}',
+      signaturesTitle: 'Makabidhiano',
+      handedOver: 'Aliyekabidhi',
+      received: 'Aliyepokea',
+      signName: 'Jina',
+      signature: 'Sahihi',
+      signDate: 'Tarehe na saa',
       savedTo: 'Ripoti imehifadhiwa: {path}',
       saveFailed: 'Imeshindikana kuhifadhi ripoti.',
       clearHistoryButton: 'Futa historia',
@@ -1041,21 +1347,21 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       title: 'Karibu kwenye ZamuVault',
       subtitle: 'Msaidizi wako wa kukabidhi kompyuta ya pamoja kwa usalama.',
       f1Title: 'Fuatilia faili mpya',
-      f1Desc: 'Faili mpya kwenye Downloads na folda unazochagua zinaonekana kwenye Ukaguzi ili uamue kuziacha au kuziondoa.',
-      f2Title: 'Programu na vivinjari',
-      f2Desc: 'Programu mpya na akaunti zinazoingia kwenye Chrome au Edge zinaonekana. Manenosiri, cookies na historia hazisomwi kamwe.',
+      f1Desc: 'Faili mpya kwenye Downloads, Desktop, Documents na folda nyingine unazochagua zinaonekana ili uamue kuziacha au kuziondoa.',
+      f2Title: 'Programu na usalama wa Windows',
+      f2Desc: 'Programu zilizowekwa au kuondolewa, mabadiliko ya firewall na kinga ya virusi, na akaunti za Chrome au Edge. Manenosiri na historia hazisomwi kamwe.',
       f3Title: 'Kujifunga kiotomatiki',
       f3Desc: 'Baada ya muda usio na matumizi, onyo linaonekana kisha Windows inafunga skrini yenyewe.',
       f4Title: 'Kabidhi kwa utulivu',
       f4Desc: 'Kagua, safisha na funga zamu kwa hatua chache. Ripoti zinaweza kuhifadhiwa au kuchapishwa.',
       privacy: 'Data yote inabaki kwenye kompyuta hii. Unaweza kubadilisha mipangilio wakati wowote.',
-      startBtn: 'Anza kutumia ZamuVault',
-      stepLabels: ['Karibu', 'Lugha', 'Makubaliano', 'Ulinzi', 'Tayari'],
+      startBtn: 'Maliza na ufungue',
+      stepLabels: ['Karibu', 'Lugha', 'Makubaliano', 'Folda', 'Kujifunga', 'PIN ya mmiliki', 'Windows', 'Hakiki'],
       stepOf: 'Hatua {step} kati ya {total}',
       nextBtn: 'Endelea',
       backBtn: 'Rudi',
       languageTitle: 'Chagua lugha',
-      languageDesc: 'ZamuVault itatumia lugha hii kwenye skrini, arifa na ripoti. Unaweza kuibadilisha baadaye kwenye Settings.',
+      languageDesc: 'ZamuVault itatumia lugha hii kwenye skrini, arifa na ripoti. Unaweza kuibadilisha baadaye kwenye Mipangilio.',
       termsTitle: 'Makubaliano ya matumizi',
       termsDesc: 'Tafadhali soma masharti haya kabla ya kuanza kutumia ZamuVault.',
       termsSections: [
@@ -1068,24 +1374,37 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       ],
       termsAgree: 'Nimesoma na ninakubali makubaliano ya matumizi',
       pinTitle: 'Linda mipangilio kwa PIN',
-      pinDesc: 'PIN ya mmiliki inazuia mtu mwingine kufunga zamu, kuzima ufuatiliaji, kubadilisha mipangilio au kufuta historia bila ruhusa yako. Hiari, lakini inapendekezwa.',
-      pinSkip: 'Ruka kwa sasa',
-      pinSave: 'Weka PIN na uendelee',
+      pinDesc: 'PIN ya mmiliki inazuia mtu mwingine kufunga zamu, kuzima ufuatiliaji, au kuona na kufuta historia bila ruhusa yako. Hiari, lakini inapendekezwa.',
       pinAlreadySet: 'PIN ya mmiliki tayari imewekwa kwenye kompyuta hii.',
-      doneTitle: 'Kila kitu kiko tayari',
-      doneDesc: 'ZamuVault imewekwa. Anza zamu ukiwa tayari kumkabidhi mtu kompyuta.',
+      doneTitle: 'Hakiki majibu yako',
+      doneDesc: 'Kama kuna kilichokosewa, bonyeza Badilisha. Ukimaliza, ZamuVault itafunguka.',
+      themeQuestion: 'Mwonekano',
+      foldersTitle: 'Folda zipi zifuatiliwe?',
+      foldersDesc: 'Faili mpya kwenye folda hizi zitaonekana wakati wa zamu. Folda nyingine unaweza kuziongeza baadaye.',
+      foldersNone: 'Hakuna folda iliyochaguliwa',
+      lockTitle: 'Skrini ijifunge baada ya muda gani?',
+      lockDesc: 'Kompyuta isipotumika kwa muda huu, onyo linaonekana kisha Windows inafunga skrini.',
+      lockOff: 'Isijifunge',
+      lockOffNote: 'Unaweza kuiwasha baadaye',
+      lockAfter: 'Baada ya dakika {n}',
+      recommended: 'Inapendekezwa',
+      pinEmptyHint: 'Ukiacha wazi, ZamuVault itaendelea bila PIN.',
+      windowsTitle: 'ZamuVault ifunguke vipi?',
+      windowsDesc: 'Chagua unachotaka. Yote yanaweza kubadilishwa baadaye kwenye Mipangilio.',
+      windowsOn: 'Inajifungua Windows ikiwaka',
+      windowsOff: 'Unaifungua mwenyewe',
+      changeBtn: 'Badilisha',
+      startupLabel: 'Fungua ZamuVault Windows ikiwaka (inapendekezwa)',
+      startupHint: 'Inaanza ikiwa imefichwa karibu na saa, ili zamu iendelee kufuatiliwa kompyuta ikiwashwa upya.',
       shortcutLabel: 'Weka ZamuVault kwenye Desktop',
       shortcutHint: 'Aikoni ya kuifungua haraka. Pia iko kwenye Start menu.',
-      doneLanguage: 'Lugha',
-      doneTerms: 'Makubaliano',
       doneTermsValue: 'Yamekubaliwa',
-      donePin: 'PIN ya mmiliki',
       donePinOn: 'Imewekwa',
-      donePinOff: 'Haijawekwa (unaweza kuiweka kwenye Settings)',
+      donePinOff: 'Haijawekwa (unaweza kuiweka kwenye Mipangilio)',
     },
     pin: {
       sectionTitle: 'Usalama wa mmiliki',
-      sectionDesc: 'PIN huzuia operator kubadilisha mipangilio, kuzima ufuatiliaji, kufunga zamu au kufuta historia bila ruhusa yako.',
+      sectionDesc: 'PIN huzuia operator kubadilisha mipangilio, kuzima ufuatiliaji, kufunga zamu, au kuona na kufuta historia bila ruhusa yako.',
       stateOn: 'PIN imewekwa',
       stateOff: 'Hakuna PIN',
       currentLabel: 'PIN ya sasa',
@@ -1112,10 +1431,10 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       navGroupManage: "Usimamizi",
       descOverview: "Hali ya kompyuta na hatua za kukabidhi",
       descFiles: "Faili mpya za zamu",
-      descApps: "Programu mpya za zamu",
+      descApps: 'Programu na mipangilio ya usalama ya Windows',
       descBrowsers: "Hali ya Chrome na Edge",
       descReports: "Zamu ya sasa na zilizopita",
-      descSettings: "Mwonekano, folda na ulinzi",
+      descSettings: "Folda, ulinzi na mwonekano",
       shiftNone: "Hakuna zamu",
       shiftStartHint: "Anza zamu ili kufuatilia",
       themeToLight: "Badilisha kuwa mwanga",
@@ -1289,10 +1608,18 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       title: 'Notifications',
       empty: 'Nothing new in this shift. New files, new apps and accounts signed in to browsers appear here.',
       markAllRead: "Mark all as read",
+      clearAll: 'Clear all',
+      clearOne: 'Clear this notification',
+      clearHint: 'Clearing notifications does not remove any file or app.',
+      whileClosedTitle: 'Saved while ZamuVault was closed',
+      betweenShiftsTitle: 'Saved before this shift',
+      filesCount: '{n} files',
       newFileTitle: 'New file in {folder}',
       newFolderTitle: 'New folder in {folder}',
       newInstallerTitle: 'Installer saved in {folder}',
       newAppTitle: 'New app installed',
+      appUninstalledTitle: 'App uninstalled from Windows',
+      settingChangedTitle: 'A Windows setting changed',
       browserAccountTitle: 'Account signed in to {browser}',
       browserActivityTitle: 'Account signed in to a browser',
       browserOpenedTitle: 'Browser opened',
@@ -1313,6 +1640,9 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       filterKept: 'Kept',
       filterDeleted: 'Deleted',
       colName: 'File',
+      allFolders: 'All folders',
+      watchingTitle: 'Watched folders',
+      manageFolders: 'Change folders',
       colLocation: 'Path',
       colDetectedAt: 'Detected',
       colSize: 'Size',
@@ -1321,6 +1651,11 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       statusPending: 'Pending',
       statusKept: "Left in place",
       statusDeleted: "Removed",
+      whileClosedBadge: 'While closed',
+      betweenBadge: 'Before this shift',
+      betweenNote: '{n} file(s) were saved after the previous shift ended and before this one started. They are marked below.',
+      watchAlso: 'Also watch {names}',
+      whileClosedNote: 'ZamuVault was not running {from} – {to}. {n} file(s) saved in that time are marked below.',
       actionKeep: "Leave in place",
       actionDelete: "Remove",
       actionTrust: "Trust this filename",
@@ -1360,6 +1695,15 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       actionTrust: 'Trust',
       actionRemove: 'Remove',
       emptyTitle: 'No new apps detected',
+      uninstalledLabel: 'Uninstalled from Windows',
+      uninstalledDesc: 'It was here when the shift started',
+      statTotal: 'Apps in this shift',
+      statSettings: 'Changed settings',
+      statSettingsDone: 'all reviewed',
+      statSettingsLeft: '{n} waiting',
+      statRisk: 'Settings at risk',
+      ackBtn: 'Got it',
+      ackDone: 'Reviewed',
       emptyDesc: 'Newly installed programs or MSI/MSIX/EXE installers appear here.',
     },
     browsers: {
@@ -1393,26 +1737,49 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       clearSessionBtn: "Mark as reviewed",
       emptyTitle: 'No browser profiles detected',
       emptyDesc: 'With monitoring enabled, Chrome and Edge profiles with available metadata on this Windows account appear here.',
+      openNow: 'Open now',
+      openProfilesLine: 'Open: {names}',
+      knownProfiles: '{n} profiles on this computer',
+      knownProfilesOne: '1 profile on this computer',
+      guestWindow: 'Guest window, or a window without a profile',
+      usedInShift: 'Opened during this shift',
+      statusIdle: 'Not opened',
+      noneOpenTitle: 'No profile was opened in this shift',
+      noneOpenDesc: 'When someone opens Chrome or Edge, the profile they use appears here.',
+      showIdle: 'Show {n} profiles that were not opened',
+      hideIdle: 'Hide profiles that were not opened',
       signOutBtn: 'Sign out',
-      signOutTitle: 'Sign out of this profile',
-      signOutDesc: 'ZamuVault opens {browser} in this profile so the person can sign out right there. ZamuVault never sees passwords, cookies or history.',
-      detectedAtLabel: 'Seen {time}',
-      syncOn: 'Sync on',
-      browserOpenNow: 'Browser is open now',
-      actionAccountTitle: 'Remove the account from the browser',
-      actionAccountDesc: 'Opens a window of this profile. Select the profile picture at the top right, then choose Sign out.',
-      actionWebTitleChrome: 'Sign out of Google on the web',
-      actionWebTitleEdge: 'Sign out of Microsoft on the web',
-      actionWebDescChrome: 'One click: signs this profile out of Gmail, YouTube and other Google services.',
-      actionWebDescEdge: 'One click: signs this profile out of Outlook, Bing and other Microsoft services.',
+      signOutTitle: 'Sign out of {browser}',
+      accountsCount: '{n} accounts',
+      accountsCountOne: '1 account',
+      stepWeb: 'Online',
+      stepBrowser: 'In the browser',
+      stepDone: 'Check',
+      webTitle: 'Sign out of {provider} services',
+      webDesc: 'The button opens the official {provider} page in this profile and signs you out of {services}. Then come back here.',
+      webOpen: 'Sign out now',
+      webNext: 'I am signed out, continue',
+      accountTitle: 'Remove the account from {browser}',
+      accountSteps1: 'Press "Open {browser}" below.',
+      accountSteps2: 'In that window, select the profile picture at the top right.',
+      accountSteps3Chrome: 'Choose "Sign out". If it is not there, choose "Turn off sync".',
+      accountSteps3Edge: 'Choose "Manage profile settings", then "Sign out".',
+      accountOpen: 'Open {browser}',
+      accountNext: 'Done, check now',
+      openAgain: 'Open again',
+      back: 'Back',
+      doneTitle: 'You are signed out',
+      doneDesc: 'No account shows in this profile any more. To sign out of other websites such as Facebook, use "More options".',
+      finish: 'Finish',
+      stillTitle: 'There is still an account in this profile',
+      stillDesc: '{browser} can take a few seconds to update, and this changes by itself. If it stays like this, repeat step 2.',
+      markAnyway: 'Mark as reviewed',
+      moreOptions: 'More options',
       actionClearTitle: 'Clear browsing data',
-      actionClearDesc: 'Opens a window of this profile. Press Ctrl + Shift + Delete, choose "Cookies" and "All time", then clear. This signs out of every website, such as Facebook and Instagram.',
+      actionClearDesc: 'Signs out of every website, such as Facebook and Instagram. Press Open, then Ctrl + Shift + Delete, choose "Cookies" and "All time", then clear.',
       openBtn: 'Open',
-      openedLabel: 'Opened',
       guestTipTitle: 'Tip for short-term users',
       guestTipDesc: 'Give visitors a Guest window (Chrome) or an InPrivate window (Edge). When they close it, their sign-ins and history are removed automatically.',
-      signOutDone: 'Done, mark as reviewed',
-      signedOutConfirmed: 'The account no longer shows in this profile.',
       closeBtn: 'Close',
     },
     scan: {
@@ -1462,10 +1829,16 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       activityCounting: 'Idle — counting down',
       sourceWindows: 'Windows Input',
       sourceSession: 'Cursor & Keyboard',
-      warningModalTitle: "Screen will lock",
-      warningModalDesc: "Windows will lock this session to protect privacy; your PC will stay on. Choose Keep working to delay the lock.",
+      warningModalTitle: "The screen is about to lock",
+      warningModalDesc: "Nobody has used this computer for a while. Your work stays open, and the computer stays on.",
       warningCancelBtn: "Keep working",
-      warningLockNowBtn: 'Lock Now',
+      warningLockNowBtn: 'Lock now',
+      warningLocking: 'Locking the screen...',
+      warningSecond: 'second',
+      warningSeconds: 'seconds',
+      warningHint: 'Move the mouse or press any key to continue.',
+      warningSoundOn: 'Sound on',
+      warningSoundOff: 'Sound off',
       lockedScreenTitle: 'Workstation Locked',
       lockedScreenWindowsDesc: 'Windows locked to protect shift privacy.',
       lockedScreenSessionDesc: 'Session locked to protect shift privacy.',
@@ -1480,12 +1853,17 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       scanBtn: 'Scan Now',
       howTitle: 'How ZamuVault helps',
       howWatchTitle: 'Watch files',
-      howWatch: 'New files in Downloads or a folder you enable appear after they finish changing.',
+      howWatch: 'New files in Downloads, Desktop, Documents and other folders appear as soon as they are saved.',
       howLockTitle: 'Lock if idle',
       howLock: 'Turn on auto-lock so Windows locks the screen after the idle time you set.',
       howEndTitle: 'End the shift',
       howEnd: 'Keep the work you need, review leftover files, then end the shift before the next person uses this PC.',
       statusReady: 'Ready to hand over',
+      statusAlmost: 'Almost ready',
+      almostDesc: 'Finish the steps left on the checklist below, then end the shift.',
+      browsersReview: '{n} profile(s) not reviewed yet',
+      foldersCount: '{n} folders watched: {names}',
+      foldersOne: '{names} is watched',
       statusWaitingOne: '1 item waiting',
       statusWaitingMany: '{n} items waiting',
       statusStandby: 'No shift running',
@@ -1511,7 +1889,7 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       lastLockLabel: 'Last locked',
       lockReasonManual: 'manually',
       lockReasonIdle: 'after idle time',
-      privacyNote: 'Only the names, sizes and locations of new files are seen. Passwords, cookies and browser history are never read.',
+      privacyNote: 'It sees the names of files, apps, safety settings and browser profiles. File contents, passwords, cookies and browser history are never read.',
     },
     settings: {
       chooseFolder: "Choose folder",
@@ -1549,25 +1927,14 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       checkBtn: 'Check for updates',
       checkingBtn: 'Checking...',
       upToDateTitle: 'You have the latest version',
-      upToDateDesc: 'There is no new update right now.',
       checkedAt: 'Checked {time}',
       neverChecked: 'Not checked yet',
-      availableTitle: 'ZamuVault {version} is ready',
       availableTitleGeneric: 'A new update is ready',
-      availableHeroTitle: 'ZamuVault has been improved',
-      versionLine: 'ZamuVault {version}',
       availableDesc: 'Update now without losing settings, history or a running shift.',
-      newBadge: 'New',
       updateBtn: 'Update now',
-      laterBtn: 'Later',
-      stepDownload: 'Downloading from Microsoft Store',
-      stepInstall: 'Installing the new version',
-      stepRestart: 'Reopening ZamuVault',
       downloadingTitle: 'Downloading the update...',
       installingTitle: 'Installing the update...',
       restartingTitle: 'Update complete',
-      restartingDesc: 'ZamuVault is closing and reopening on the new version.',
-      safeNote: 'The update comes from Microsoft Store and is signed by Microsoft.',
       shiftNote: 'If a shift is running, it is saved and continues after the update.',
       canceledMsg: 'The update was paused. You can update at any time.',
       errorTitle: 'The update did not finish',
@@ -1576,48 +1943,22 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       errorInstall: 'The update was not installed. Check power and internet, then try again.',
       retryBtn: 'Try again',
       notSupportedDesc: 'In-app updates are available in the ZamuVault downloaded from Microsoft Store.',
-      iconLabel: 'A new update is available',
+      iconLabel: 'A new update is ready. Click to update.',
       iconProgress: 'Updating, {percent}%',
-      pillLabel: 'Update',
-      pillRestarting: 'Restarting',
-      drawerTitle: 'ZamuVault update',
-      whatsNewTitle: 'Welcome to ZamuVault {version}',
-      whatsNewSubtitle: 'Here is what is new in this version.',
+      whatsNewTitle: 'ZamuVault was updated',
       whatsNewBtn: 'Continue',
       whatsNewLink: 'What\'s new in this version',
-      autoCheckNote: 'ZamuVault checks for updates every 6 hours. Nothing installs without your permission.',
+      autoCheckNote: 'ZamuVault checks for updates at least once an hour. Nothing installs without your permission.',
     },
     assistant: {
-      title: 'ZamuVault Assistant',
-      subtitle: 'Works inside this computer',
-      launcherLabel: 'ZamuVault Assistant (F1)',
-      launcherShort: 'Help',
-      welcomeTitle: 'Hello! How can I help today?',
-      welcomeDesc: 'Ask me anything about ZamuVault, in English or Kiswahili.',
-      placeholder: 'Ask about ZamuVault...',
+      title: 'Assistant',
+      launcherLabel: 'Assistant (F1)',
+      welcomeTitle: 'Hello! How can I help?',
+      placeholder: 'Type your question',
       send: 'Send',
+      more: 'More',
       newChat: 'New conversation',
       typing: 'The Assistant is writing',
-      relatedTitle: 'Related questions',
-      tryTheseTitle: 'Try asking',
-      footnote: 'Answers come from inside ZamuVault. Nothing is sent online.',
-      thinkingSteps: ['Reading your question', 'Searching the ZamuVault guide', 'Preparing the answer'],
-      popularTitle: 'Frequently asked',
-      statusOnline: 'Ready to help',
-      topics: {
-        general: 'General',
-        shift: 'Shifts',
-        files: 'Files',
-        apps: 'Apps',
-        browsers: 'Browsers',
-        lock: 'Auto-lock',
-        pin: 'Security and PIN',
-        reports: 'Reports',
-        updates: 'Updates',
-        startup: 'Startup',
-        privacy: 'Privacy and data',
-        settings: 'Settings',
-      },
     },
     wizard: {
       title: 'End Shift',
@@ -1636,6 +1977,15 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       executeBtn: "End shift",
       nothingPending: 'No pending items.',
     },
+    startShift: {
+      desc: 'ZamuVault remembers how the computer is now, then shows what changes.',
+      question: 'Who is taking this shift?',
+      optional: 'Optional',
+      placeholder: 'Name',
+      hint: 'The name appears in the report and record of this shift. It stays on this computer.',
+      recent: 'Recent',
+      holder: 'Shift held by',
+    },
     history: {
       title: 'Shift history',
       empty: 'No completed shifts recorded yet.',
@@ -1646,6 +1996,114 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       currentTitle: 'Current shift',
       endedLabel: 'Ended',
       locksLabel: 'Locks',
+      lockedShort: 'PIN needed',
+      lockedTitle: 'Past shifts are locked',
+      lockedDesc: 'They hold the names of people and of their files, so only the owner can open them.',
+      unlockBtn: 'Open with PIN',
+      lockBtn: 'Lock history',
+      openNote: 'Anyone who uses this computer can see these shifts. Set a PIN to keep them for yourself.',
+    },
+    records: {
+      title: 'Activity record',
+      desc: 'Every event of this shift, with its time.',
+      pastDesc: 'Shift that ended {time}',
+      empty: 'Nothing has been recorded yet.',
+      noneForShift: 'This shift has no record. Records started in version 2.0.3.',
+      andMore: 'and {n} more',
+      viewAll: 'See the full record',
+      viewBtn: 'Record',
+      backToCurrent: 'Back to the current shift',
+      all: 'All',
+      files: 'Files',
+      apps: 'Apps and settings',
+      browsers: 'Browsers',
+      computer: 'Computer',
+      privacy: 'Records names and times only. Never websites, typing or file contents.',
+      showMore: 'Show more',
+      colTime: 'Time',
+      colEvent: 'Event',
+      colDetail: 'Details',
+      kinds: {
+        shiftStarted: 'Shift started',
+        shiftEnded: 'Shift ended',
+        vaultClosed: 'ZamuVault was closed',
+        vaultOpened: 'ZamuVault opened again',
+        fileFound: 'New file',
+        fileKept: 'File kept',
+        fileRemoved: 'File removed',
+        appInstalled: 'App installed',
+        appUninstalled: 'App uninstalled from Windows',
+        appReviewed: 'App reviewed',
+        settingChanged: 'Windows setting changed',
+        settingRestored: 'Setting put back',
+        settingReviewed: 'Change reviewed',
+        browserOpened: 'Browser opened',
+        browserClosed: 'Browser closed',
+        accountSignedIn: 'Account signed in',
+        accountSignedOut: 'Account signed out',
+        browserReviewed: 'Profile reviewed',
+        screenLocked: 'Screen locked',
+        screenUnlocked: 'Screen unlocked',
+        computerSlept: 'Computer went to sleep',
+        computerWoke: 'Computer woke up',
+        folderOn: 'Folder watching turned on',
+        folderOff: 'Folder watching turned off',
+        pinFailed: 'Wrong PIN entered',
+      },
+    },
+    system: {
+      title: 'Windows safety settings',
+      desc: 'Compared with how they were when the shift started. ZamuVault never changes them itself.',
+      waiting: 'Reading the Windows settings...',
+      inactive: 'Start a shift to begin watching the safety settings.',
+      on: 'On',
+      off: 'Off',
+      standard: 'Standard',
+      programs: '{n} programs',
+      lines: '{n} added lines',
+      levelOk: 'Good',
+      levelRisk: 'At risk',
+      levelInfo: 'Customised',
+      changed: 'Changed in this shift',
+      reviewed: 'Reviewed',
+      changedTo: 'Changed: {from} → {to}',
+      contentChanged: 'Its details changed',
+      added: 'Added: {names}',
+      removed: 'Removed: {names}',
+      reviewBtn: 'Got it',
+      openBtn: 'Open in Windows',
+      riskSummary: 'At risk: {n}',
+      allGood: 'All good',
+      checkTitle: 'Windows settings',
+      checkDone: 'Unchanged since the shift started',
+      checkReviewed: 'All changes are reviewed',
+      checkOne: '1 setting changed',
+      checkMany: '{n} settings changed',
+      wizardLabel: 'I have seen the changes to the Windows settings',
+      names: {
+        firewall: 'Windows Firewall',
+        antivirus: 'Virus protection',
+        tamper: 'Tamper Protection',
+        uac: 'Ask before changes (UAC)',
+        remoteDesktop: 'Remote Desktop',
+        startup: 'Startup programs',
+        proxy: 'Internet proxy',
+        dns: 'DNS servers',
+        hosts: 'Hosts file',
+        defaultBrowser: 'Default browser',
+      },
+      hints: {
+        firewall: 'Blocks unwanted connections from the network.',
+        antivirus: 'Checks files that are downloaded and opened.',
+        tamper: 'Stops viruses and other programs from turning virus protection off.',
+        uac: 'Windows asks before a program changes the system.',
+        remoteDesktop: 'When on, someone can use this computer from far away.',
+        startup: 'Programs that open by themselves with Windows.',
+        proxy: 'Sends all internet traffic through another computer.',
+        dns: 'Decides where websites are found.',
+        hosts: 'Can send websites to a different place.',
+        defaultBrowser: 'Opens website links.',
+      },
     },
     report: {
       documentTitle: 'Shift report',
@@ -1672,6 +2130,32 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       footer: 'This report was generated on this computer by ZamuVault. No data was sent online.',
       exportCsv: 'Save CSV',
       printPdf: 'Print / PDF',
+      savePdf: 'Save PDF',
+      print: 'Print',
+      previewTitle: 'Report preview',
+      previewDesc: 'Choose the parts you need, then print or save a PDF.',
+      include: 'Parts to include',
+      partFiles: 'Files',
+      partApps: 'Apps',
+      partBrowsers: 'Browsers',
+      partHistory: 'Past shifts',
+      partSignatures: 'Handover signatures',
+      browsersTitle: 'Browsers used in this shift',
+      noBrowsers: 'No browser profile was opened in this shift.',
+      browsersOff: 'Browser checks are off.',
+      colAccount: 'Account',
+      reference: 'Report no.',
+      started: 'Started',
+      state: 'State',
+      attention: '{n} item(s) still wait for review before the handover.',
+      allReviewed: 'Everything is reviewed. The computer is ready to hand over.',
+      closedPeriods: 'ZamuVault was not running: {list}',
+      signaturesTitle: 'Handover',
+      handedOver: 'Handed over by',
+      received: 'Received by',
+      signName: 'Name',
+      signature: 'Signature',
+      signDate: 'Date and time',
       savedTo: 'Report saved: {path}',
       saveFailed: 'Unable to save the report.',
       clearHistoryButton: 'Clear history',
@@ -1685,16 +2169,16 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       title: 'Welcome to ZamuVault',
       subtitle: 'Your assistant for handing over a shared computer safely.',
       f1Title: 'Track new files',
-      f1Desc: 'New files in Downloads and the folders you choose appear in Review so you can keep or remove them.',
-      f2Title: 'Apps and browsers',
-      f2Desc: 'New apps and accounts signed in to Chrome or Edge appear here. Passwords, cookies and history are never read.',
+      f1Desc: 'New files in Downloads, Desktop, Documents and other folders you choose appear, so you can keep or remove them.',
+      f2Title: 'Apps and Windows safety',
+      f2Desc: 'Installed and removed apps, changes to the firewall and virus protection, and Chrome or Edge accounts. Passwords and history are never read.',
       f3Title: 'Auto-lock',
       f3Desc: 'After idle time a warning appears, then Windows locks the screen by itself.',
       f4Title: 'Calm handover',
       f4Desc: 'Review, clean up and end the shift in a few steps. Reports can be saved or printed.',
       privacy: 'All data stays on this computer. You can change settings at any time.',
-      startBtn: 'Start using ZamuVault',
-      stepLabels: ['Welcome', 'Language', 'Terms', 'Protection', 'Ready'],
+      startBtn: 'Finish and open',
+      stepLabels: ['Welcome', 'Language', 'Terms', 'Folders', 'Auto-lock', 'Owner PIN', 'Windows', 'Review'],
       stepOf: 'Step {step} of {total}',
       nextBtn: 'Continue',
       backBtn: 'Back',
@@ -1712,24 +2196,37 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       ],
       termsAgree: 'I have read and agree to the terms of use',
       pinTitle: 'Protect settings with a PIN',
-      pinDesc: 'An owner PIN stops anyone else from ending the shift, turning monitoring off, changing settings or clearing history without your permission. Optional, but recommended.',
-      pinSkip: 'Skip for now',
-      pinSave: 'Set PIN and continue',
+      pinDesc: 'An owner PIN stops anyone else from ending the shift, turning monitoring off, or viewing and clearing history without your permission. Optional, but recommended.',
       pinAlreadySet: 'An owner PIN is already set on this computer.',
-      doneTitle: 'You are all set',
-      doneDesc: 'ZamuVault is ready. Start a shift when you are ready to hand the computer over.',
+      doneTitle: 'Check your answers',
+      doneDesc: 'Press Change to correct any of them. ZamuVault opens when you finish.',
+      themeQuestion: 'Appearance',
+      foldersTitle: 'Which folders should be watched?',
+      foldersDesc: 'New files in these folders appear during a shift. You can add other folders later.',
+      foldersNone: 'No folder chosen',
+      lockTitle: 'When should the screen lock itself?',
+      lockDesc: 'When the computer is not used for this long, a warning appears and then Windows locks the screen.',
+      lockOff: 'Do not lock',
+      lockOffNote: 'You can turn it on later',
+      lockAfter: 'After {n} minutes',
+      recommended: 'Recommended',
+      pinEmptyHint: 'Leave it empty to continue without a PIN.',
+      windowsTitle: 'How should ZamuVault open?',
+      windowsDesc: 'Choose what you want. Everything can be changed later in Settings.',
+      windowsOn: 'Opens when Windows starts',
+      windowsOff: 'You open it yourself',
+      changeBtn: 'Change',
+      startupLabel: 'Open ZamuVault when Windows starts (recommended)',
+      startupHint: 'It starts hidden next to the clock, so a shift is still watched after a restart.',
       shortcutLabel: 'Add ZamuVault to the Desktop',
       shortcutHint: 'An icon to open it quickly. It is also in the Start menu.',
-      doneLanguage: 'Language',
-      doneTerms: 'Terms of use',
       doneTermsValue: 'Accepted',
-      donePin: 'Owner PIN',
       donePinOn: 'Set',
       donePinOff: 'Not set (you can set it in Settings)',
     },
     pin: {
       sectionTitle: 'Owner security',
-      sectionDesc: 'A PIN stops an operator from changing settings, turning monitoring off, ending the shift or clearing history without your permission.',
+      sectionDesc: 'A PIN stops an operator from changing settings, turning monitoring off, ending the shift, or viewing and clearing history without your permission.',
       stateOn: 'PIN is set',
       stateOff: 'No PIN set',
       currentLabel: 'Current PIN',
@@ -1756,10 +2253,10 @@ export const DICTIONARIES: Record<Language, Dictionary> = {
       navGroupManage: "Manage",
       descOverview: "Computer status and handover",
       descFiles: "New files from this shift",
-      descApps: "New apps from this shift",
+      descApps: 'Programs and Windows safety settings',
       descBrowsers: "Chrome and Edge status",
       descReports: "Current and past shifts",
-      descSettings: "Appearance, folders and security",
+      descSettings: "Folders, security and appearance",
       shiftNone: "No shift running",
       shiftStartHint: "Start a shift to begin tracking",
       themeToLight: "Switch to light theme",

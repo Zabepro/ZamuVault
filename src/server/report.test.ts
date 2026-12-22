@@ -40,8 +40,11 @@ const state: ShiftSessionState = {
     edge: { installed: true, running: false, activeProfilesCount: 0 },
     sessions: [], privacyGuarantee: '',
   },
+  settings: [], activity: [], activityCount: 0,
   notifications: [],
   trustedItems: [],
+  historyLocked: false,
+  completedShifts: 1,
   shiftHistory: [
     {
       id: 'h1', shiftId: 'shift-0', operatorLabel: 'Kituo 2',
@@ -79,6 +82,9 @@ test('report CSV: Excel-friendly BOM, CRLF and quoted cells with commas or quote
   assert.equal(english.includes(DICTIONARIES.en.report.noFiles), true);
   assert.equal(english.includes(DICTIONARIES.en.report.noApps), true);
   assert.equal(english.includes(DICTIONARIES.en.report.completedShift), true);
+  // With the past shifts locked, the report does not claim that there were none.
+  const locked = buildReportCsv({ ...state, active: false, startedAt: null, files: [], apps: [], shiftHistory: [], historyLocked: true }, 'en', DICTIONARIES.en);
+  assert.equal(locked.includes(DICTIONARIES.en.report.noShifts), false);
   const empty = buildReportCsv({ ...state, active: false, startedAt: null, files: [], apps: [], shiftHistory: [] }, 'en', DICTIONARIES.en);
   assert.equal(empty.includes(DICTIONARIES.en.report.noShifts), true);
 });

@@ -6,6 +6,8 @@ export interface DesktopAppearance {
   theme: ThemeMode;
   /** False until the first-run welcome screen has been dismissed. */
   onboardingDone: boolean;
+  /** The tick of the auto-lock countdown. */
+  lockSound: boolean;
 }
 
 export interface DesktopSaveResult {
@@ -28,8 +30,10 @@ declare global {
       getFileIcon?: (target: string) => Promise<string | null>;
       getBrowserIcon?: (kind: 'chrome' | 'edge') => Promise<string | null>;
       getAppearance: () => DesktopAppearance | null;
-      saveAppearance: (value: { lang: Language; theme: ThemeMode; onboardingDone?: boolean }) => void;
+      saveAppearance: (value: { lang: Language; theme: ThemeMode; onboardingDone?: boolean; lockSound?: boolean }) => void;
       saveTextFile?: (defaultName: string, content: string, kind: 'csv' | 'json') => Promise<DesktopSaveResult>;
+      /** Saves the printable report as a PDF chosen in the Windows save dialog. */
+      saveReportPdf?: (defaultName: string) => Promise<DesktopSaveResult>;
       openTextFile?: (kind: 'json') => Promise<DesktopOpenResult>;
       /** Null when the desktop bridge is not available (a browser preview of the interface). */
       getUpdateStatus?: () => Promise<DesktopUpdateStatus | null>;

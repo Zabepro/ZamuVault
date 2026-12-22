@@ -1,4 +1,5 @@
 import {
+  Download,
   File,
   FileArchive,
   FileAudio,
@@ -7,7 +8,11 @@ import {
   FileSpreadsheet,
   FileText,
   FileVideo,
+  Film,
   Globe,
+  Image,
+  Monitor,
+  Music,
   Package,
   type LucideIcon,
 } from 'lucide-react';
@@ -72,6 +77,32 @@ export function SectionHeader({ id, title, description, icon: Icon, tone = 'acce
   );
 }
 
+export interface Stat {
+  label: string;
+  value: string | number;
+  icon: LucideIcon;
+  tone?: Tone;
+  /** A few words next to the number. */
+  note?: string;
+}
+
+/** The key numbers of a page in one row, in the same place on every page. */
+export function StatStrip({ stats, label }: { stats: Stat[]; label: string }) {
+  return (
+    <dl aria-label={label} className="zv-stats">
+      {stats.map(({ label: name, value, icon: Icon, tone = 'neutral', note }) => (
+        <div key={name}>
+          <span className="zv-tile" data-tone={tone}><Icon size={18} strokeWidth={1.9} aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <dd>{value}{note && <span data-tone={tone}>{note}</span>}</dd>
+            <dt>{name}</dt>
+          </div>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 interface EmptyStateProps {
   icon: LucideIcon;
   title: string;
@@ -94,6 +125,12 @@ export function EmptyState({ icon: Icon, title, description, tone = 'neutral', a
     </div>
   );
 }
+
+/** Icons of the standard Windows folders, by folder id. */
+export const FOLDER_ICONS: Record<string, LucideIcon> = {
+  'win-downloads': Download, 'win-desktop': Monitor, 'win-documents': FileText,
+  'win-pictures': Image, 'win-videos': Film, 'win-music': Music,
+};
 
 // ── Real Windows icons ──
 

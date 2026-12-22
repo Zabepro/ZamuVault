@@ -1,4 +1,4 @@
-import { AppWindow, BellOff, CheckCheck, ChevronRight, FolderPlus, UserRound, X } from 'lucide-react';
+import { AppWindow, BellOff, CheckCheck, ChevronRight, FolderClock, FolderPlus, PackageMinus, ShieldAlert, Trash2, UserRound, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { formatRelativeTime } from '../shared/format';
 import type { Dictionary } from '../shared/i18n';
@@ -13,6 +13,8 @@ interface NotificationCenterDrawerProps {
   notifications: NotificationItem[];
   onClose: () => void;
   onMarkAllRead: () => void;
+  onClear: (id: string) => void;
+  onClearAll: () => void;
   onSelectNotification: (item: NotificationItem) => void;
 }
 
@@ -21,6 +23,7 @@ export function NotificationIcon({ item, size = 30 }: { item: NotificationItem; 
     <span className="zv-tile rounded-lg" style={{ width: size, height: size }} data-tone={tone} aria-hidden="true">{icon}</span>
   );
   if (item.titleKey === 'newFolder') return tile(<FolderPlus size={size * 0.53} />, 'warn');
+  if (item.titleKey === 'whileClosed' || item.titleKey === 'betweenShifts') return tile(<FolderClock size={size * 0.53} />, 'warn');
   if (item.titleKey === 'newFile' || item.titleKey === 'newInstaller') return <FileTypeIcon name={item.subject} size={size - 4} />;
   if (item.kind === 'browser') {
     const edge = /edge/i.test(item.subject) || item.targetId?.startsWith('edge');
@@ -35,6 +38,8 @@ export function NotificationIcon({ item, size = 30 }: { item: NotificationItem; 
       </span>
     );
   }
+  if (item.titleKey === 'settingChanged') return tile(<ShieldAlert size={size * 0.53} />, 'warn');
+  if (item.titleKey === 'appUninstalled') return tile(<PackageMinus size={size * 0.53} />, 'warn');
   return tile(<AppWindow size={size * 0.53} />, 'accent');
 }
 
@@ -45,6 +50,8 @@ export function NotificationCenterDrawer({
   notifications,
   onClose,
   onMarkAllRead,
+  onClear,
+  onClearAll,
   onSelectNotification,
 }: NotificationCenterDrawerProps) {
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -61,7 +68,6 @@ export function NotificationCenterDrawer({
   const locale = lang === 'sw' ? 'sw-TZ' : 'en-US';
   const n = dict.notifications;
   const unreadCount = notifications.filter((item) => !item.read).length;
-
 
   const unread = notifications.filter((item) => !item.read);
   const read = notifications.filter((item) => item.read);
@@ -86,18 +92,23 @@ export function NotificationCenterDrawer({
         <header className="flex items-center gap-3 border-b border-line px-5 py-4">
           <h2 className="text-[15px] font-semibold text-ink">{n.title}</h2>
           {unreadCount > 0 && <span className="zv-badge font-mono" data-tone="accent">{unreadCount}</span>}
-          <div className="ml-auto flex items-center gap-1">
-            {unreadCount > 0 && (
-              <button type="button" onClick={onMarkAllRead} className="zv-btn-ghost zv-sm">
-                <CheckCheck size={15} aria-hidden="true" />
-                {n.markAllRead}
-              </button>
-            )}
-            <button type="button" onClick={onClose} ref={closeButton} aria-label={dict.ui.closeLabel} className="zv-btn-ghost zv-sm zv-icon-btn">
-              <X size={17} aria-hidden="true" />
+          <button type="button" onClick={onClose} ref={closeButton} aria-label={dict.ui.closeLabel} className="zv-btn-ghost zv-sm zv-icon-btn ml-auto">
+            <X size={17} aria-hidden="true" />
+          </button>
+        </header>
+
+        {notifications.length > 0 && (
+          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-2 px-3 py-1.5">
+            <button type="button" onClick={onMarkAllRead} disabled={unreadCount === 0} className="zv-btn-ghost zv-sm">
+              <CheckCheck size={15} aria-hidden="true" />
+              {n.markAllRead}
+            </button>
+            <button type="button" onClick={onClearAll} title={n.clearHint} className="zv-btn-ghost zv-sm zv-text-danger">
+              <Trash2 size={15} aria-hidden="true" />
+              {n.clearAll}
             </button>
           </div>
-        </header>
+        )}
 
         <div className="flex-1 overflow-y-auto">
           {notifications.length === 0 ? (
@@ -118,11 +129,11 @@ export function NotificationCenterDrawer({
                       {group.items.map((item) => {
                         const text = describeNotification(item, dict);
                         return (
-                          <li key={item.id}>
+                          <li key={item.id} className={`relative ${item.read ? '' : 'bg-accent-soft/40'}`}>
                             <button
                               type="button"
                               onClick={() => onSelectNotification(item)}
-                              className={`flex w-full items-start gap-3 px-5 py-3.5 text-left transition-colors hover:bg-surface-2 ${item.read ? '' : 'bg-accent-soft/40'}`}
+                              className="flex w-full items-start gap-3 py-3.5 pr-12 pl-5 text-left transition-colors hover:bg-surface-2"
                             >
                               <span className="mt-0.5 shrink-0"><NotificationIcon item={item} /></span>
                               <span className="min-w-0 flex-1">
@@ -137,7 +148,16 @@ export function NotificationCenterDrawer({
                                   <ChevronRight size={13} aria-hidden="true" />
                                 </span>
                               </span>
-                              {!item.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
+                            </button>
+                            {!item.read && <span className="pointer-events-none absolute top-5 left-2 h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />}
+                            <button
+                              type="button"
+                              onClick={() => onClear(item.id)}
+                              aria-label={`${n.clearOne}: ${text.subject}`}
+                              title={n.clearOne}
+                              className="zv-btn-ghost zv-sm zv-icon-btn absolute top-1/2 right-2.5 -translate-y-1/2"
+                            >
+                              <X size={15} aria-hidden="true" />
                             </button>
                           </li>
                         );

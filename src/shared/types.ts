@@ -17,6 +17,11 @@ export interface DetectedFile {
   modifiedAt: string;
   status: FileReviewStatus;
   reviewedAt?: string;
+  /**
+   * Saved outside the watch of this shift. closed: ZamuVault was not running (closed, or the computer
+   * was off) · between: after the previous shift ended and before this one started.
+   */
+  savedOutside?: 'closed' | 'between';
 }
 
 export type AppInstallType = 'MSI' | 'MSIX' | 'EXE' | 'Extension' | 'Desktop App';
@@ -33,6 +38,48 @@ export interface DetectedApp {
   source: 'windows-registry' | 'windows-appx' | 'installer-file';
   linkedFileId?: string;
   reviewedAt?: string;
+  /** The program was on the computer when the shift started and has been uninstalled since. */
+  uninstalled?: boolean;
+}
+
+/** Windows settings that keep the computer safe. ZamuVault reads and compares them; it never changes them. */
+export type SettingId =
+  | 'firewall' | 'antivirus' | 'tamper' | 'uac' | 'remoteDesktop' | 'startup' | 'proxy' | 'dns' | 'hosts' | 'defaultBrowser';
+
+export interface SettingReading {
+  /** Compared to find a change: 'on' / 'off', or a text that differs when the setting differs ('' = Windows default). */
+  value: string;
+  /** What to show: program names, server addresses, or nothing. */
+  items: string[];
+}
+
+export interface SystemSetting extends SettingReading {
+  id: SettingId;
+  /** Present when the setting is no longer as it was when the shift started. */
+  change?: { at: string; from: SettingReading; status: 'pending' | 'reviewed' };
+}
+
+export const ACTIVITY_KINDS = [
+  'shiftStarted', 'shiftEnded', 'vaultClosed', 'vaultOpened',
+  'fileFound', 'fileKept', 'fileRemoved',
+  'appInstalled', 'appUninstalled', 'appReviewed',
+  'settingChanged', 'settingRestored', 'settingReviewed',
+  'browserOpened', 'browserClosed', 'accountSignedIn', 'accountSignedOut', 'browserReviewed',
+  'screenLocked', 'screenUnlocked', 'computerSlept', 'computerWoke',
+  'folderOn', 'folderOff', 'pinFailed',
+] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+
+/** One line of the record of a shift. */
+export interface ActivityEntry {
+  at: string;
+  kind: ActivityKind;
+  /** The file, program, setting, account or folder it is about. */
+  subject?: string;
+  /** The folder, publisher or profile. */
+  detail?: string;
+  /** More than one event of this kind at the same moment. */
+  count?: number;
 }
 
 export type BrowserKind = 'chrome' | 'edge';
@@ -47,13 +94,24 @@ export interface BrowserAccountSummary {
   syncActive: boolean;
   verificationSource: 'browser-preferences' | 'active-process';
   detectedAt: string;
-  status: 'detected' | 'cleared';
+  /**
+   * detected: opened during this shift and waiting for review · cleared: reviewed ·
+   * idle: exists on this computer but was not opened during this shift, so there is nothing to review.
+   */
+  status: 'detected' | 'cleared' | 'idle';
+  /** A window of this profile is on screen. Absent when Windows could not say which profile is open. */
+  open?: boolean;
 }
 
 export interface BrowserHostStatus {
   installed: boolean;
   running: boolean;
+  /** Profiles with a window on screen. */
   activeProfilesCount: number;
+  /** All profiles on this computer, open or not. */
+  knownProfilesCount?: number;
+  /** Names of the profiles with a window on screen. */
+  openProfiles?: Array<{ folder: string; name: string }>;
 }
 
 export interface BrowserMonitorState {
@@ -73,14 +131,17 @@ export interface NotificationItem {
   /**
    * newFile: a file appeared in a watched folder · newFolder: a new folder with files (count) ·
    * newInstaller: an installer file was saved · newApp: an app was installed on Windows ·
-   * browserAccount: an account was signed in to a browser profile.
+   * browserAccount: an account was signed in to a browser profile ·
+   * whileClosed: files saved while ZamuVault was not running (count) ·
+   * betweenShifts: files saved between the previous shift and this one (count) ·
+   * appUninstalled: a program was removed from Windows · settingChanged: a Windows setting changed (subject: SettingId).
    * browserActivity and browserOpened come from versions before 1.4.0 and are no longer raised.
    */
-  titleKey: 'newFile' | 'newFolder' | 'newInstaller' | 'newApp' | 'browserAccount' | 'browserActivity' | 'browserOpened';
+  titleKey: 'newFile' | 'newFolder' | 'newInstaller' | 'newApp' | 'browserAccount' | 'whileClosed' | 'betweenShifts' | 'appUninstalled' | 'settingChanged' | 'browserActivity' | 'browserOpened';
   subject: string;
   /** Folder label for files, folders and installers; install path for apps; masked identity for accounts. */
   detail: string;
-  /** Number of files, for newFolder. */
+  /** Number of files, for newFolder, whileClosed and betweenShifts. */
   count?: number;
   targetSection: NavSection;
   targetId?: string;
@@ -99,7 +160,10 @@ export interface TrustedItem {
 export interface ShiftHistoryEntry {
   id: string;
   shiftId: string;
+  /** The Windows account. */
   operatorLabel: string;
+  /** Who holds the shift, when a name was given. */
+  operatorName?: string;
   startedAt: string;
   endedAt: string;
   filesKept: number;
@@ -107,6 +171,12 @@ export interface ShiftHistoryEntry {
   appsReviewed: number;
   browsersCleared: number;
   lockCount: number;
+}
+
+/** A stretch of a running shift in which ZamuVault was not running. */
+export interface ClosedPeriod {
+  from: string;
+  to: string;
 }
 
 export interface BackgroundModeConfig {
@@ -177,18 +247,30 @@ export type DesktopAction = 'start-shift' | 'open-review' | 'open-reports' | 'lo
 export interface ShiftSessionState {
   shiftId: string;
   active: boolean;
+  /** The Windows account. */
   operatorLabel: string;
+  /** Who holds the shift, when a name was given. */
+  operatorName?: string;
   startedAt: string | null;
   endedAt: string | null;
+  closedPeriods?: ClosedPeriod[];
   platform: string;
   windowsNativeLockSupported: boolean;
   watchedFolders: WatchedFolder[];
   files: DetectedFile[];
   apps: DetectedApp[];
+  /** Empty until Windows has been read for the first time. */
+  settings: SystemSetting[];
+  /** The latest events of this shift, newest first, and how many there are in all. */
+  activity: ActivityEntry[];
+  activityCount: number;
   browsers: BrowserMonitorState;
   notifications: NotificationItem[];
   trustedItems: TrustedItem[];
+  /** Empty while `historyLocked`: the owner PIN opens it. */
   shiftHistory: ShiftHistoryEntry[];
+  historyLocked: boolean;
+  completedShifts: number;
   background: BackgroundModeConfig;
   protection: ProtectionConfig;
   ownerSecurity: OwnerSecurityState;

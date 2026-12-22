@@ -1,5 +1,6 @@
 import type {
-  ActionErrorCode, BackgroundModeConfig, ProtectionConfig, SettingsBackup, ShiftSessionState, TrustedItem,
+  ActionErrorCode, ActivityEntry, BackgroundModeConfig, ProtectionConfig, SettingId, SettingsBackup, ShiftSessionState,
+  TrustedItem,
 } from '../shared/types';
 import type { BrowserProfileAction } from '../shared/browserSignOut';
 
@@ -30,16 +31,27 @@ export function errorText(error: unknown, errors: Record<ActionErrorCode, string
 
 export const api = {
   getState: () => requestJson<ShiftSessionState>('/api/state'),
-  startShift: (operatorLabel?: string) =>
+  getActivity: (shiftId: string) => requestJson<ActivityEntry[]>('/api/activity/' + encodeURIComponent(shiftId)),
+  reviewSettings: (ids: SettingId[]) =>
+    requestJson<ShiftSessionState>('/api/settings/review', { method: 'POST', body: JSON.stringify({ ids }) }),
+  openWindowsSetting: (id: SettingId) =>
+    requestJson<ShiftSessionState>('/api/settings/open', { method: 'POST', body: JSON.stringify({ id }) }),
+  startShift: (operatorName?: string) =>
     requestJson<ShiftSessionState>('/api/shift/start', {
       method: 'POST',
-      body: JSON.stringify({ operatorLabel }),
+      body: JSON.stringify({ operatorName }),
     }),
   endShift: (pin?: string) =>
     requestJson<ShiftSessionState>('/api/shift/end', {
       method: 'POST',
       body: JSON.stringify(pin ? { pin } : {}),
     }),
+  openHistory: (pin?: string) =>
+    requestJson<ShiftSessionState>('/api/history/open', {
+      method: 'POST',
+      body: JSON.stringify(pin ? { pin } : {}),
+    }),
+  lockHistory: () => requestJson<ShiftSessionState>('/api/history/lock', { method: 'POST' }),
   clearShiftHistory: (pin?: string) =>
     requestJson<ShiftSessionState>('/api/history/clear', {
       method: 'POST',
@@ -50,6 +62,7 @@ export const api = {
     deleteFileIds: string[];
     confirmDelete: boolean;
     trustAppIds: string[];
+    reviewSettings: boolean;
     clearBrowsers: boolean;
     closeBrowsers: boolean;
     permanent: boolean;
@@ -127,6 +140,12 @@ export const api = {
     requestJson<ShiftSessionState>('/api/notifications/read-all', {
       method: 'POST',
     }),
+  /** One notification, or all of them when no id is given. */
+  clearNotifications: (id?: string) =>
+    requestJson<ShiftSessionState>('/api/notifications/clear', {
+      method: 'POST',
+      body: JSON.stringify({ id }),
+    }),
   addTrustedItem: (kind: TrustedItem['kind'], value: string, label?: string) =>
     requestJson<ShiftSessionState>('/api/trusted', {
       method: 'POST',
@@ -136,10 +155,10 @@ export const api = {
     requestJson<ShiftSessionState>(`/api/trusted/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
-  updateBackground: (partial: Partial<BackgroundModeConfig>) =>
+  updateBackground: (partial: Partial<BackgroundModeConfig>, pin?: string) =>
     requestJson<ShiftSessionState>('/api/background', {
       method: 'POST',
-      body: JSON.stringify(partial),
+      body: JSON.stringify({ ...partial, pin }),
     }),
   addFolder: (path: string, label?: string) =>
     requestJson<ShiftSessionState>('/api/folders', {
@@ -171,7 +190,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ pin }),
     }),
-  exportSettings: () => requestJson<SettingsBackup>('/api/settings/export'),
+  exportSettings: (pin?: string) =>
+    requestJson<SettingsBackup>('/api/settings/export', {
+      method: 'POST',
+      body: JSON.stringify(pin ? { pin } : {}),
+    }),
   importSettings: (backup: unknown, pin?: string) =>
     requestJson<ShiftSessionState>('/api/settings/import', {
       method: 'POST',

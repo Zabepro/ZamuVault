@@ -6,17 +6,16 @@ version.
 
 ## What the owner sees
 
-- ZamuVault asks the Store for updates **8 seconds after it starts and then every 6 hours**. Nothing
-  is installed until the owner presses **Update now**.
-- When a newer version is published, an **Update** button with a cloud icon (as in the Microsoft
-  Store) appears at the top right, next to the notifications bell. A Windows notification is shown
-  once if the window is hidden. Versions 2.0.0 and earlier show the older arrow in the sidebar
-  instead: the button is drawn by the installed version.
-- The button opens the **update panel** on the right: installed version, new version, the release
-  notes (when this version already knows them), **Update now** and **Later**.
-- During the update the panel shows three steps: download from the Microsoft Store, install, reopen
-  ZamuVault, each with its percentage. The arrow shows the same progress as a ring, so the panel can
-  be closed while it runs.
+- ZamuVault asks the Store for updates **8 seconds after it starts**, when its window is opened or
+  focused, after sleep or unlock, and at least once an hour. Nothing is installed until the owner
+  presses the button.
+- When a newer version is published, a **cloud button** appears by itself in the top bar. A Windows
+  notification is shown once if the window is hidden; it opens **Settings → App updates**.
+- One press starts the update. The button turns into a disc that fills from the bottom with the
+  Store's progress and ends with a check mark. No panel opens. When Windows does not allow a silent
+  install, the Store first shows its own confirmation window.
+- If the update fails, the button turns red (press to try again) and the reason is shown at the top
+  of the page.
 - When the Store has installed the package, ZamuVault closes and reopens by itself on the new version.
 - On the first launch after any update (also an automatic background update by the Store) a
   **What's new** window appears once. **Settings → App updates** can show it again.
@@ -59,21 +58,21 @@ version and survives every update.
    (`Build-StorePackage.ps1` with the Partner Center identity).
 4. Partner Center → **Start update** → upload `release\ZamuVault-<version>-x64.msix` → fill in
    "What's new in this version" → submit.
-5. After certification (usually 1–3 working days) installed copies see the Update button within
-   6 hours, or at the next start.
+5. After certification (usually 1–3 working days) installed copies see the cloud button within
+   about an hour, or at the next start.
 
 ## What can only be tested after publishing
 
-The Store answers update checks only for a package it installed itself. The full flow (arrow, panel,
+The Store answers update checks only for a package it installed itself. The full flow (button,
 progress, restart, What's new) can therefore be tested only after 2.0.0 is live and a newer version
 (for example 2.0.1) has been certified. Users who still run 1.6.2 receive 2.0.0 through the Store as
 usual; the in-app flow applies from 2.0.0 on.
 
 ## Troubleshooting
 
-- **No arrow although a version was published:** the Store may need a few hours after certification.
+- **No button although a version was published:** the Store may need a few hours after certification.
   **Settings → App updates → Check for updates** asks again.
 - **"Microsoft Store did not respond":** the Store app or its service is busy or signed out; try again
   later or open the Store once.
-- **No connection:** the panel says so; the next automatic check runs within 6 hours.
-- **The Store dialog was cancelled:** the update stays available; **Update now** asks again.
+- **No connection:** a message says so; the next automatic check runs within an hour.
+- **The Store dialog was cancelled:** the update stays available; the button asks again.

@@ -36,7 +36,7 @@ test('local service guards actions and reviews a real new file during a shift', 
     startupEnabled: () => false,
     onWarning: () => {},
     notify: () => {},
-    readInstalledApps: async () => [],
+    readSystemSettings: async () => null, readInstalledApps: async () => [],
     readBrowserActivity: async enabled => ({
       autoDetectEnabled: enabled,
       lastCheckedAt: enabled ? new Date().toISOString() : null,
@@ -122,12 +122,7 @@ test('local service guards actions and reviews a real new file during a shift', 
     assert.equal((await http('/api/protection/test-warning', {})).status, 404);
   } finally {
     local.close();
-    for (const name of ['config.json', 'recycled.txt']) await fs.unlink(path.join(directory, name)).catch(() => {});
-    for (const name of ['handover-notes.txt', 'handover-notes.txt.crdownload', 'existing-notes.txt']) {
-      await fs.unlink(path.join(watched, name)).catch(() => {});
-    }
-    await fs.rmdir(watched).catch(() => {});
-    await fs.rmdir(directory).catch(() => {});
+    await fs.rm(directory, { recursive: true, force: true });
   }
 });
 

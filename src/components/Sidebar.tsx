@@ -25,6 +25,7 @@ interface SidebarProps {
   activeBrowsersCount: number;
   shiftActive: boolean;
   shiftStartedAt: string | null;
+  shiftHolder?: string;
   onStartShift: () => void;
   onEndShift: () => void;
   busy: boolean;
@@ -35,7 +36,6 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   count?: number;
-  tone?: 'warn' | 'accent';
 }
 
 export function Sidebar({
@@ -47,6 +47,7 @@ export function Sidebar({
   activeBrowsersCount,
   shiftActive,
   shiftStartedAt,
+  shiftHolder,
   onStartShift,
   onEndShift,
   busy,
@@ -64,9 +65,9 @@ export function Sidebar({
     {
       label: dict.ui.navGroupReview,
       items: [
-        { id: 'files', label: dict.nav.files, icon: FolderSearch, count: pendingFilesCount, tone: 'warn' },
-        { id: 'apps', label: dict.nav.apps, icon: AppWindow, count: pendingAppsCount, tone: 'warn' },
-        { id: 'browsers', label: dict.nav.browsers, icon: Globe, count: activeBrowsersCount, tone: 'accent' },
+        { id: 'files', label: dict.nav.files, icon: FolderSearch, count: pendingFilesCount },
+        { id: 'apps', label: dict.nav.apps, icon: AppWindow, count: pendingAppsCount },
+        { id: 'browsers', label: dict.nav.browsers, icon: Globe, count: activeBrowsersCount },
       ],
     },
     {
@@ -80,24 +81,27 @@ export function Sidebar({
   const elapsed = shiftStartedAt ? (now - Date.parse(shiftStartedAt)) / 1000 : 0;
 
   return (
-    <aside className="z-20 flex w-full shrink-0 flex-col border-b border-line bg-surface lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:border-b-0 lg:border-r">
+    <aside className="zv-sidebar z-20 flex w-full shrink-0 flex-col lg:sticky lg:top-0 lg:h-screen lg:w-64">
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
         <BrandMark size={42} />
-        <span className="min-w-0 flex-1 truncate text-[17px] font-bold tracking-tight text-ink">{dict.appName}</span>
+        <span className="min-w-0 flex-1 truncate text-[17px] font-bold tracking-tight">{dict.appName}</span>
       </div>
 
-      <div className="mx-4 mb-4 hidden rounded-xl border border-line bg-surface-2 p-3.5 lg:block">
+      <div className="zv-shift-card mx-4 mb-4 hidden p-3.5 lg:block">
         <div className="flex items-center gap-2">
           {shiftActive ? (
             <span className="zv-live-dot" aria-hidden="true" />
           ) : (
-            <span className="h-2 w-2 rounded-full bg-line-strong" aria-hidden="true" />
+            <span className="h-2 w-2 rounded-full bg-white/40" aria-hidden="true" />
           )}
-          <span className="text-[13px] font-semibold text-ink">
+          <span className="text-[13px] font-semibold">
             {shiftActive ? dict.shiftStatus.active : dict.ui.shiftNone}
           </span>
         </div>
-        <p className="mt-1 pl-4 text-xs text-ink-3">
+        {shiftActive && shiftHolder && (
+          <p className="mt-1 truncate pl-4 text-xs font-medium text-white/90" title={shiftHolder}>{shiftHolder}</p>
+        )}
+        <p className="mt-1 pl-4 text-xs text-white/65">
           {shiftActive ? (
             <span className="font-mono tabular-nums">{formatElapsed(elapsed)}</span>
           ) : (
@@ -108,7 +112,7 @@ export function Sidebar({
           type="button"
           disabled={busy}
           onClick={shiftActive ? onEndShift : onStartShift}
-          className={`${shiftActive ? 'zv-btn' : 'zv-btn-primary'} zv-sm mt-3 w-full`}
+          className={`${shiftActive ? 'zv-btn-on-dark' : 'zv-btn-light'} zv-sm mt-3 w-full`}
         >
           {shiftActive ? <ClipboardCheck size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
           {shiftActive ? dict.topBar.cleanWizardBtn : dict.shiftStatus.startShift}
@@ -119,7 +123,7 @@ export function Sidebar({
         {groups.map((group, index) => (
           <div key={index} className="flex gap-1 lg:flex-col">
             {group.label && (
-              <p className="hidden px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3 lg:block">
+              <p className="hidden px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/45 lg:block">
                 {group.label}
               </p>
             )}
@@ -137,9 +141,7 @@ export function Sidebar({
                   <Icon size={18} strokeWidth={active ? 2 : 1.8} aria-hidden="true" className="shrink-0" />
                   <span className="flex-1 truncate">{item.label}</span>
                   {typeof item.count === 'number' && item.count > 0 && (
-                    <span className="zv-badge min-w-6 justify-center px-1.5 font-mono tabular-nums" data-tone={item.tone}>
-                      {item.count}
-                    </span>
+                    <span className="zv-nav-count">{item.count > 99 ? '99+' : item.count}</span>
                   )}
                 </button>
               );
@@ -148,10 +150,10 @@ export function Sidebar({
         ))}
       </nav>
 
-      <div className="hidden items-center gap-2 border-t border-line py-2.5 pr-3 pl-5 lg:flex">
-        <p className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-xs text-ink-3">
-          <ShieldCheck size={14} aria-hidden="true" className="shrink-0 text-ok" />
-          <span className="truncate">{dict.ui.dataLocal}</span>
+      <div className="hidden space-y-1 border-t border-white/10 px-3 py-3 lg:block">
+        <p className="flex items-center gap-2 px-3 pt-1 text-[11.5px] text-white/55">
+          <ShieldCheck size={14} aria-hidden="true" className="shrink-0 text-emerald-300" />
+          <span>{dict.ui.dataLocal}</span>
         </p>
       </div>
     </aside>

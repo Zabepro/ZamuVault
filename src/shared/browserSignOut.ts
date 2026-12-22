@@ -18,7 +18,8 @@ export const BROWSER_PROFILE_ACTIONS: readonly BrowserProfileAction[] = ['web', 
 
 const SIGN_OUT_PAGES: Record<BrowserKind, string> = {
   chrome: 'https://accounts.google.com/Logout',
-  edge: 'https://login.live.com/logout.srf',
+  // Covers personal, work and school accounts, and says when it is done. (login.live.com/logout.srf left an empty page.)
+  edge: 'https://login.microsoftonline.com/common/oauth2/v2.0/logout',
 };
 
 export function isBrowserProfileAction(value: unknown): value is BrowserProfileAction {
